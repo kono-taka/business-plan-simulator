@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { simulate } from './engine'
 import { blankPlan, newCost, newFactor, newInvestment, newLoan, newRevenue, newStaff, newInjection, normalizePlan } from './defaults'
-import { BIZ, confirm, getField, pending, questions, reaction, setBreakdown, setFactor, setField, skip, snapshot, startPlan } from './wizard'
 import { TEMPLATES } from './templates'
 import { applyAdjust, NO_ADJUST } from './adjust'
 import { sensitivity } from './sensitivity'
@@ -320,93 +319,5 @@ describe('構造（数量の分解・1つあたりの経費・上限）', () => 
     expect(back.revenues[0].capacity).toBe(50)
     expect(back.costs[0].basis).toBe('newCustomers')
     expect(decodePlan(encodePlan(p))?.revenues[0].factors?.length).toBe(2)
-  })
-})
-
-describe('質問で作る', () => {
-  it('どの種類も、選んだ時点で計算できて、全部が仮', () => {
-    for (const b of BIZ) {
-      const p = startPlan(b.key, S)
-      const r = simulate(p)
-      expect(Number.isFinite(r.kpis.minCash)).toBe(true)
-      expect(pending(p)).toEqual(questions(p))
-      expect(questions(p).includes('churn')).toBe(b.sub)
-      for (const k of questions(p)) expect(reaction(p, r, k).text.length).toBeGreaterThan(10)
-    }
-  })
-
-  it('答えると仮でなくなり、わからないは目安に戻して仮のまま', () => {
-    let p = startPlan('restaurant', S)
-    p = confirm(setField(p, 'price', 1500), 'price')
-    expect(getField(p, 'price')).toBe(1500)
-    expect(pending(p).includes('price')).toBe(false)
-    p = skip(p, 'price')
-    expect(getField(p, 'price')).toBe(1200)
-    expect(pending(p)[0]).toBe('cash') // 答えやすい「手元のお金」から聞く
-  })
-
-  it('値段を変えても、1回あたりの仕入れ（円）は変わらない', () => {
-    let p = startPlan('restaurant', S)
-    p = confirm(setField(p, 'cogsYen', 400), 'cogs')
-    for (const v of [2, 20, 200, 2000]) p = setField(p, 'price', v) // 1文字ずつ打つ途中も通る
-    expect(getField(p, 'cogsYen')).toBe(400)
-    expect(p.revenues[0].cogsRate).toBeCloseTo(20)
-  })
-
-  it('まだ聞いていない数字は、反応に使わない', () => {
-    let p = startPlan('freelance', S)
-    p = setField(p, 'price', 400000)
-    const asked = (ks: string[]) => (k: string) => ks.includes(k)
-    // 値段だけ答えた段階: 目安の「月2件」で売上を言い切らない
-    const t = reaction(p, simulate(p), 'price', asked(['price'])).text
-    expect(t).not.toContain('なので')
-    expect(t).toContain('1件で40万円')
-    // 固定費の段階: まだ聞いていない人件費を足さない
-    let q = startPlan('restaurant', S)
-    q = setField(setField(setField(q, 'price', 1000), 'cogsYen', 400), 'fixed', 120000)
-    const f = reaction(q, simulate(q), 'fixed', asked(['price', 'volume', 'cogs', 'fixed'])).text
-    expect(f).toContain('12万円')
-    expect(f).not.toContain('人件費')
-    expect(f).toContain('月に200人')
-    expect(f).toContain('来る必要')
-    // 支払いを先に答えていれば、値段の時点で「何件で支払いと同じか」を返す
-    p = setField(p, 'fixed', 80000)
-    expect(reaction(p, simulate(p), 'price', asked(['cash', 'startup', 'fixed', 'staff', 'price'])).text).toContain('月に1件売ると、毎月の支払い（8万円）と同じ額')
-  })
-
-  it('仕入れにまだ答えていないあいだは、値段を変えると割合のほうを保つ', () => {
-    let p = startPlan('restaurant', S)
-    for (const v of [1, 15, 150, 1500]) p = setField(p, 'price', v)
-    expect(p.revenues[0].cogsRate).toBeCloseTo(32)
-    expect(getField(p, 'cogsYen')).toBe(480)
-  })
-
-  it('細かく考える: 分けた数字の掛け算が数量になり、やめると1つの数字に戻る', () => {
-    let p = setBreakdown(startPlan('restaurant', S), true)
-    expect(getField(p, 'volume')).toBeCloseTo(1300)
-    p = setFactor(p, 0, 30)
-    expect(getField(p, 'volume')).toBeCloseTo(1950)
-    p = setBreakdown(p, false)
-    expect(p.revenues[0].factors).toBeUndefined()
-    expect(p.revenues[0].quantity).toBeCloseTo(1950)
-  })
-
-  it('赤字にならない数 = 毎月の固定費 ÷ 1つあたりの残り', () => {
-    let p = startPlan('other', S)
-    p = setField(setField(setField(p, 'price', 1000), 'cogsYen', 400), 'fixed', 120000)
-    p = setField(p, 'staffCount', 0)
-    const s = snapshot(p, simulate(p))
-    expect(s.unitMargin).toBeCloseTo(600)
-    expect(s.breakEven).toBeCloseTo(200)
-    expect(reaction(p, simulate(p), 'fixed').text).toContain('月に200個')
-  })
-
-  it('人を雇わない → 雇う、始めるお金 0 → あり、を行き来できる', () => {
-    let p = startPlan('freelance', S)
-    expect(p.staff.length).toBe(0)
-    p = setField(setField(p, 'staffCount', 1), 'staffSalary', 300000)
-    expect(simulate(p).months[0].staff).toBe(300000)
-    p = setField(p, 'startup', 0)
-    expect(simulate(p).months[0].capex).toBe(0)
   })
 })

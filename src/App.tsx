@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Plan } from './model/types'
 import { simulate } from './model/engine'
-import { clonePlan, normalizePlan } from './model/defaults'
+import { blankPlan, clonePlan, normalizePlan } from './model/defaults'
 import { TEMPLATES } from './model/templates'
 import { nextMonth } from './model/month'
 import { load, save } from './model/storage'
@@ -9,19 +9,16 @@ import { readHashPlan, shareUrl } from './model/share'
 import { toCsv, download } from './model/csv'
 import { planToJson } from './model/ai'
 import { yen } from './model/format'
-import { StructureView } from './components/StructureView'
-import { Wizard } from './components/Wizard'
-import { Card } from './components/fields'
-import { BIZ, Q_LABEL, pending, startPlan, type BizType } from './model/wizard'
+import { InputView } from './components/InputView'
 import { ResultView } from './components/ResultView'
 import { TableView } from './components/TableView'
 import { CompareView, planColor } from './components/CompareView'
 import { AiView } from './components/AiView'
-import { verdict } from './components/Summary'
 
-type Tab = 'plan' | 'table' | 'compare' | 'ai'
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'plan', label: '計画' },
+type View = 'edit' | 'result'
+type ResultTab = 'summary' | 'table' | 'compare' | 'ai'
+const RESULT_TABS: { key: ResultTab; label: string }[] = [
+  { key: 'summary', label: 'まとめ' },
   { key: 'table', label: '表' },
   { key: 'compare', label: 'くらべる' },
   { key: 'ai', label: 'AIに相談' },
@@ -29,7 +26,12 @@ const TABS: { key: Tab; label: string }[] = [
 
 interface State { plans: Plan[]; activeId: string }
 
-function initial(): { state: State | null; shared: boolean } {
+/** 何も入っていない計画。最初はここから、わかるところだけ足していく */
+function emptyPlan(): Plan {
+  return blankPlan({ businessName: '', entity: 'sole', taxRate: 20, minTax: 0, initialCash: 0, revenues: [], costs: [] })
+}
+
+function initial(): { state: State; shared: boolean } {
   const saved = load()
   const fromHash = readHashPlan()
   if (fromHash) {
@@ -38,58 +40,46 @@ function initial(): { state: State | null; shared: boolean } {
     const plans = [...(saved?.plans ?? []), p]
     return { state: { plans, activeId: p.id }, shared: true }
   }
-  return { state: saved, shared: false }
+  if (saved && saved.plans.length) return { state: saved, shared: false }
+  const p = emptyPlan()
+  return { state: { plans: [p], activeId: p.id }, shared: false }
 }
 
-const GUIDE_KEY = 'bps.guideOff'
+/** まだ金額が何も入っていないか */
+function isEmpty(plan: Plan): boolean {
+  return plan.initialCash === 0
+    && plan.revenues.every((r) => (r.kind === 'fixed' ? r.amount === 0 : r.price === 0))
+    && plan.staff.every((s) => s.monthlySalary === 0)
+    && plan.costs.every((c) => (c.kind === 'ratio' ? true : c.amount === 0))
+    && plan.investments.every((v) => v.amount === 0)
+    && plan.loans.every((l) => l.amount === 0)
+    && plan.injections.every((j) => j.amount === 0)
+}
 
 export default function App() {
   const init = useMemo(initial, [])
-  const [state, setState] = useState<State | null>(init.state)
+  const [state, setState] = useState<State>(init.state)
   const [shared, setShared] = useState(init.shared)
-  const [tab, setTab] = useState<Tab>('plan')
-  /** 「質問で作る」の途中か */
-  const [asking, setAsking] = useState(false)
-  /** 新しい計画の作り方を選んでいるところか */
-  const [choosing, setChoosing] = useState(false)
-  /** 質問で作っていない計画（以前のデータ・例・共有）を開いた人への案内を閉じたか */
-  const [guideOff, setGuideOff] = useState(() => { try { return localStorage.getItem(GUIDE_KEY) === '1' } catch { return false } })
+  const [view, setView] = useState<View>(init.shared ? 'result' : 'edit')
+  const [rtab, setRtab] = useState<ResultTab>('summary')
+  /** 消す前の状態（「元に戻す」用） */
+  const [undo, setUndo] = useState<Plan | null>(null)
+  const [examples, setExamples] = useState(false)
 
-  useEffect(() => { if (state) save(state) }, [state])
+  useEffect(() => { save(state) }, [state])
 
   const top = () => window.scrollTo({ top: 0 })
-  const begin = (p: Plan, ask: boolean, to: Tab = 'plan') => {
-    setState((s) => (s ? { plans: [...s.plans, p], activeId: p.id } : { plans: [p], activeId: p.id }))
-    setAsking(ask); setChoosing(false); setTab(to); top()
-  }
-  if (!state || choosing) {
-    return (
-      <Shell>
-        <Welcome
-          onBiz={(t) => begin(startPlan(t, nextMonth()), true)}
-          onStart={(p) => { setGuideOff(true); begin(p, false) }}
-          onAi={() => { setGuideOff(true); begin(TEMPLATES[TEMPLATES.length - 1].build(nextMonth()), false, 'ai') }}
-          onCancel={state ? () => setChoosing(false) : undefined}
-        />
-      </Shell>
-    )
-  }
-
   const plan = state.plans.find((p) => p.id === state.activeId) ?? state.plans[0]
+  const res = useMemo(() => simulate(plan), [plan])
+  const empty = isEmpty(plan)
   const setPlan = (f: (p: Plan) => Plan) =>
-    setState((s) => s && { ...s, plans: s.plans.map((p) => (p.id === plan.id ? { ...f(p), updatedAt: Date.now() } : p)) })
-  const addPlan = (p: Plan) => setState((s) => s && { plans: [...s.plans, p], activeId: p.id })
-
-  if (asking) {
-    return (
-      <Shell>
-        <WizardHost plan={plan} setPlan={setPlan} onDone={() => { setAsking(false); setTab('plan'); top() }} />
-      </Shell>
-    )
-  }
+    setState((s) => ({ ...s, plans: s.plans.map((p) => (p.id === plan.id ? { ...f(p), updatedAt: Date.now() } : p)) }))
+  const addPlan = (p: Plan) => setState((s) => ({ plans: [...s.plans, p], activeId: p.id }))
+  const go = (v: View, t?: ResultTab) => { setView(v); if (t) setRtab(t); top() }
+  const m12 = res.months[Math.min(11, res.months.length - 1)]
 
   return (
-    <Shell actions={<ShareMenu plan={plan} onImport={(p) => { addPlan(p); setTab('plan') }} />}>
+    <Shell actions={<ShareMenu plan={plan} onImport={(p) => { addPlan(p); go('result', 'summary') }} />}>
       {shared && (
         <div className="gd-callout gd-callout--accent" style={{ marginBottom: 16 }}>
           <div className="gd-row gd-row--between">
@@ -98,95 +88,88 @@ export default function App() {
           </div>
         </div>
       )}
-      <PlanBar plans={state.plans} active={plan} onSelect={(id) => setState({ ...state, activeId: id })}
-        onRename={(name) => setPlan((p) => ({ ...p, name }))}
-        onDuplicate={() => addPlan(clonePlan(plan, nextName(state.plans, plan.name)))}
-        onNew={() => { setChoosing(true); top() }}
-        onDelete={() => {
-          if (state.plans.length <= 1) return
-          const plans = state.plans.filter((p) => p.id !== plan.id)
-          setState({ plans, activeId: plans[0].id })
-        }} />
-      {tab === 'plan' && !plan.bizType && !guideOff && (
-        <div className="gd-callout" style={{ marginBottom: 16 }}>
-          <p><strong>はじめての方へ</strong>　いくつかの質問に答えるだけで、自分の事業の計画を作れます（3分ほど。AIは使いません）。いま開いている計画は、下の「数字を直す」でそのまま書き換えられます。</p>
-          <div className="gd-row" style={{ marginTop: 12 }}>
-            <button type="button" className="gd-btn gd-btn--primary gd-btn--sm" onClick={() => { setChoosing(true); top() }}>質問に答えて新しく作る</button>
-            <button type="button" className="gd-btn gd-btn--sm" onClick={() => { setGuideOff(true); try { localStorage.setItem(GUIDE_KEY, '1') } catch { /* 保存できなくても閉じる */ } }}>この計画を使う</button>
-          </div>
-        </div>
+      {state.plans.length > 1 && (
+        <PlanBar plans={state.plans} active={plan} onSelect={(id) => setState({ ...state, activeId: id })}
+          onRename={(name) => setPlan((p) => ({ ...p, name }))}
+          onDelete={() => {
+            const plans = state.plans.filter((p) => p.id !== plan.id)
+            setState({ plans, activeId: plans[0].id })
+          }} />
       )}
       <nav className="gd-tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`gd-tab${tab === t.key ? ' is-on' : ''}`} onClick={() => { setTab(t.key); top() }}>{t.label}</button>
-        ))}
+        <button type="button" role="tab" aria-selected={view === 'edit'} className={`gd-tab${view === 'edit' ? ' is-on' : ''}`} onClick={() => go('edit')}>入力</button>
+        <button type="button" role="tab" aria-selected={view === 'result'} className={`gd-tab${view === 'result' ? ' is-on' : ''}`} onClick={() => go('result')}>結果</button>
       </nav>
-      <Body tab={tab} setTab={setTab} plan={plan} plans={state.plans} setPlan={setPlan} addPlan={addPlan} onAsk={() => { setAsking(true); top() }}
-        replacePlan={(p) => setPlan(() => ({ ...p, id: plan.id, name: plan.name }))} />
-    </Shell>
-  )
-}
 
-function WizardHost({ plan, setPlan, onDone }: { plan: Plan; setPlan: (f: (p: Plan) => Plan) => void; onDone: () => void }) {
-  const res = useMemo(() => simulate(plan), [plan])
-  return <Wizard plan={plan} res={res} set={setPlan} onDone={onDone} />
-}
-
-function Body({ tab, setTab, plan, plans, setPlan, addPlan, replacePlan, onAsk }: {
-  tab: Tab; setTab: (t: Tab) => void; plan: Plan; plans: Plan[]; setPlan: (f: (p: Plan) => Plan) => void; addPlan: (p: Plan) => void; replacePlan: (p: Plan) => void; onAsk: () => void
-}) {
-  const res = useMemo(() => simulate(plan), [plan])
-  switch (tab) {
-    case 'plan': {
-      const left = pending(plan)
-      return (
-        <>
-          <ResultView plan={plan} res={res} onApply={(p) => setPlan(() => p)} onSaveAs={(p, name) => addPlan(clonePlan(p, name))}>
-            {left.length > 0 && (
-              <div className="gd-callout gd-callout--warn">
-                <div className="gd-row gd-row--between">
-                  <span>まだ目安のままの数字が{left.length}つあります（{left.map((k) => Q_LABEL[k]).join('・')}）。自分の数字に直すと、見通しが確かになります。</span>
-                  <button type="button" className="gd-btn gd-btn--sm gd-btn--primary" onClick={onAsk}>質問の続きに答える</button>
+      {view === 'edit' ? (
+        <div className="gd-reading">
+          <div className="in-tools">
+            <button type="button" className="gd-btn gd-btn--sm" aria-expanded={examples} onClick={() => setExamples(!examples)}>例を入れてみる</button>
+            {undo
+              ? <span className="gd-row"><span className="gd-small gd-muted">クリアしました</span><button type="button" className="gd-btn gd-btn--sm" onClick={() => { const u = undo; setPlan(() => u); setUndo(null) }}>元に戻す</button></span>
+              : !empty && <button type="button" className="gd-btn gd-btn--sm" onClick={() => { setUndo(plan); setPlan((p) => ({ ...emptyPlan(), id: p.id, name: p.name })) }}>入力をすべてクリア</button>}
+          </div>
+          {examples && (
+            <div className="gd-item gd-enter" style={{ marginBottom: 24 }}>
+              <p className="gd-small gd-muted" style={{ marginBottom: 12 }}>できあがった例を入れて、数字を書き換えられます。{!empty && 'いまの入力は例に置き換わります。'}</p>
+              <div className="gd-pick">
+                {TEMPLATES.map((t) => (
+                  <button key={t.key} type="button" className="gd-pick__opt" onClick={() => { setUndo(null); setPlan((p) => ({ ...t.build(nextMonth()), id: p.id, name: p.name })); setExamples(false) }}>
+                    <span className="gd-pick__title">{t.title}</span>
+                    <span className="gd-pick__desc">{t.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <InputView plan={plan} res={res} set={(f) => { setUndo(null); setPlan(f) }} />
+          <div className="in-foot">
+            <p>入力はここまで。</p>
+            <button type="button" className="gd-btn gd-btn--primary" onClick={() => go('result', 'summary')}>結果を見る</button>
+          </div>
+          {!empty && (
+            <>
+              <div className="gd-dock-space" />
+              <div className="gd-dock" role="status">
+                <div className="gd-dock__inner">
+                  <div className="gd-dock__stat"><span>月の利益</span><b className={m12.operatingProfit < 0 ? 'gd-neg' : 'gd-pos'} data-gd-live>{yen(m12.operatingProfit)}</b></div>
+                  <div className="gd-dock__stat"><span>いちばん少ないお金</span><b className={res.kpis.minCash < 0 ? 'gd-neg' : undefined} data-gd-live>{yen(res.kpis.minCash)}</b></div>
+                  <button type="button" className="gd-btn gd-btn--primary" onClick={() => go('result', 'summary')}>結果を見る</button>
                 </div>
               </div>
-            )}
-            {res.kpis.cappedMonth != null && (
-              <div className="gd-callout gd-callout--warn">{res.kpis.cappedMonth + 1}か月目に、こなせる数の上限に達して売上が頭打ちになります。人や設備を増やすか、値段を見直すと、その先も伸ばせます。</div>
-            )}
-            <Card id="sec-edit" title="数字を直す" desc="事業のしくみを、式のまま並べています。数字を書き換えると、上の結論と下のグラフがすぐ変わります。">
-              <StructureView plan={plan} res={res} set={setPlan} />
-            </Card>
-          </ResultView>
-          <FloatSummary plan={plan} res={res} />
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="gd-seg gd-seg--block res-seg" role="tablist" aria-label="結果の見方">
+            {RESULT_TABS.map((t) => (
+              <button key={t.key} type="button" role="tab" aria-selected={rtab === t.key} className={`gd-seg__opt${rtab === t.key ? ' is-on' : ''}`} onClick={() => { setRtab(t.key); top() }}>{t.label}</button>
+            ))}
+          </div>
+          {empty && rtab !== 'ai' ? (
+            <div className="gd-empty">
+              <p className="gd-empty__title">まだ金額が入っていません</p>
+              <p>売上や毎月の支払いを入れると、ここに見通しが出ます。</p>
+              <button type="button" className="gd-btn" onClick={() => go('edit')}>入力へ</button>
+            </div>
+          ) : rtab === 'summary' ? (
+            <ResultView plan={plan} res={res} onApply={(p) => setPlan(() => p)} onSaveAs={(p, name) => addPlan(clonePlan(p, name))}>
+              {res.kpis.cappedMonth != null && (
+                <div className="gd-callout gd-callout--warn">{res.kpis.cappedMonth + 1}か月目に、こなせる数の上限に達して売上が頭打ちになります。人や設備を増やすか、値段を見直すと、その先も伸ばせます。</div>
+              )}
+            </ResultView>
+          ) : rtab === 'table' ? (
+            <TableView plan={plan} res={res} />
+          ) : rtab === 'compare' ? (
+            <CompareView plans={state.plans} onDuplicate={() => addPlan(clonePlan(plan, nextName(state.plans, plan.name)))} />
+          ) : (
+            <AiView plan={plan} onImport={(p, mode) => { if (mode === 'new') addPlan(p); else setPlan(() => ({ ...p, id: plan.id, name: plan.name })); go('result', 'summary') }} />
+          )}
+          <button type="button" className="gd-btn gd-float" onClick={() => go('edit')}>入力に戻る</button>
         </>
-      )
-    }
-    case 'table':
-      return <TableView plan={plan} res={res} />
-    case 'compare':
-      return <CompareView plans={plans} onDuplicate={() => addPlan(clonePlan(plan, nextName(plans, plan.name)))} />
-    case 'ai':
-      return <AiView plan={plan} onImport={(p, mode) => { if (mode === 'new') addPlan(p); else replacePlan(p); setTab('plan'); window.scrollTo({ top: 0 }) }} />
-  }
-}
-
-/** 数字を直している間も、結論を画面の下に出しておく（上の結論が見えているときは出さない。押すと結論へ戻る） */
-function FloatSummary({ plan, res }: { plan: Plan; res: ReturnType<typeof simulate> }) {
-  const v = verdict(plan, res)
-  const [show, setShow] = useState(false)
-  useEffect(() => {
-    const el = document.getElementById('sec-top')
-    if (!el || !('IntersectionObserver' in window)) return
-    const io = new IntersectionObserver(([e]) => setShow(!e.isIntersecting))
-    io.observe(el)
-    return () => io.disconnect()
-  }, [])
-  if (!show) return null
-  return (
-    <button type="button" className={`float-sum float-sum--${v.tone} gd-enter`} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-      <span className="float-sum__title" data-gd-live>{v.title}</span>
-      <span className="float-sum__sub" data-gd-live>いちばん少ない資金 {yen(res.kpis.minCash)}・{plan.years}年目の営業利益 {yen(res.kpis.lastOperatingProfit)}</span>
-    </button>
+      )}
+    </Shell>
   )
 }
 
@@ -222,60 +205,8 @@ function Shell({ children, actions }: { children: React.ReactNode; actions?: Rea
   )
 }
 
-function Welcome({ onBiz, onStart, onAi, onCancel }: { onBiz: (t: BizType) => void; onStart: (p: Plan) => void; onAi: () => void; onCancel?: () => void }) {
-  return (
-    <div className="gd-reading gd-stack gd-stack--lg welcome">
-      <div className="welcome__lead">
-        <h2>質問に答えるだけで、事業の見通しがわかる</h2>
-        <p>手元のお金や毎月の支払いなど、答えやすいところから1つずつ聞きます。いつ黒字になるか、お金が足りるかが出ます。3分ほどで、わからない所は飛ばして大丈夫です。</p>
-        {onCancel && <button type="button" className="gd-btn gd-btn--sm" style={{ marginTop: 12 }} onClick={onCancel}>やめて、今の計画に戻る</button>}
-      </div>
-      <section className="gd-card">
-        <div className="gd-card__head"><h2 className="gd-card__title">どんな事業ですか</h2></div>
-        <div className="gd-card__body">
-          <p className="gd-muted gd-small" style={{ marginBottom: 14 }}>いちばん近いものを選んでください。</p>
-          <div className="gd-pick">
-            {BIZ.map((b) => (
-              <button key={b.key} type="button" className="gd-pick__opt" onClick={() => onBiz(b.key)}>
-                <span className="gd-pick__title">{b.title}</span>
-                <span className="gd-pick__desc">{b.desc}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-      <section className="gd-card">
-        <div className="gd-card__head"><h2 className="gd-card__title">ほかの始め方</h2></div>
-        <div className="gd-card__body">
-          <details className="gd-collapse">
-            <summary>できあがった例から始める（慣れている人向け）</summary>
-            <div className="gd-collapse__body">
-              <p className="gd-muted gd-small" style={{ marginBottom: 14 }}>人件費・借入・設備まで入った例を開いて、数字を書き換えます。数字は例です。</p>
-              <div className="gd-pick">
-                {TEMPLATES.map((t) => (
-                  <button key={t.key} type="button" className="gd-pick__opt" onClick={() => onStart(t.build(nextMonth()))}>
-                    <span className="gd-pick__title">{t.title}</span>
-                    <span className="gd-pick__desc">{t.desc}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </details>
-          <details className="gd-collapse">
-            <summary>AIと一緒に作る</summary>
-            <div className="gd-collapse__body">
-              <p>ふだん使っているAI（ChatGPT・Claude など）に質問してもらいながら、数字を作れます。</p>
-              <button type="button" className="gd-btn" style={{ marginTop: 14 }} onClick={onAi}>AIと作る</button>
-            </div>
-          </details>
-        </div>
-      </section>
-    </div>
-  )
-}
-
-function PlanBar({ plans, active, onSelect, onRename, onDuplicate, onNew, onDelete }: {
-  plans: Plan[]; active: Plan; onSelect: (id: string) => void; onRename: (n: string) => void; onDuplicate: () => void; onNew: () => void; onDelete: () => void
+function PlanBar({ plans, active, onSelect, onRename, onDelete }: {
+  plans: Plan[]; active: Plan; onSelect: (id: string) => void; onRename: (n: string) => void; onDelete: () => void
 }) {
   const [confirmDel, setConfirmDel] = useState(false)
   return (
@@ -293,8 +224,6 @@ function PlanBar({ plans, active, onSelect, onRename, onDuplicate, onNew, onDele
           <span className="gd-visually-hidden">プランの名前</span>
           <input className="gd-input gd-input--on-page" value={active.name} onChange={(e) => onRename(e.target.value)} aria-label="プランの名前" />
         </label>
-        <button type="button" className="gd-btn gd-btn--sm" onClick={onDuplicate}>複製してシナリオを作る</button>
-        <button type="button" className="gd-btn gd-btn--sm" onClick={onNew}>質問で新しく作る</button>
         {plans.length > 1 && (confirmDel
           ? <span className="gd-row"><span className="gd-small">「{active.name}」を削除しますか</span><button type="button" className="gd-btn gd-btn--sm gd-btn--danger" onClick={() => { onDelete(); setConfirmDel(false) }}>削除する</button><button type="button" className="gd-btn gd-btn--sm" onClick={() => setConfirmDel(false)}>やめる</button></span>
           : <button type="button" className="gd-btn gd-btn--sm gd-btn--danger" onClick={() => setConfirmDel(true)}>このプランを削除</button>)}

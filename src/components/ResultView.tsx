@@ -22,17 +22,6 @@ export function ResultView({ plan, res, onApply, onSaveAs, children }: { plan: P
 
   return (
     <div className="gd-stack gd-stack--lg">
-      <nav className="gd-toc" data-gd-toc aria-label="このページの中">
-        <div className="gd-toc__list">
-          <a className="gd-toc__link" href="#sec-top">結論</a>
-          <a className="gd-toc__link" href="#sec-edit">数字を直す</a>
-          <a className="gd-toc__link" href="#sec-whatif">もしも</a>
-          <a className="gd-toc__link" href="#sec-trend">推移</a>
-          <a className="gd-toc__link" href="#sec-sens">効く数字</a>
-          <a className="gd-toc__link" href="#sec-detail">内訳</a>
-        </div>
-        <div className="gd-toc__progress"></div>
-      </nav>
       <div id="sec-top" className="sec-anchor"><Verdict plan={shownPlan} res={shown} /></div>
 
       {children}
