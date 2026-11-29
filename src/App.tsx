@@ -14,8 +14,7 @@ import { ResultView } from './components/ResultView'
 import { TableView } from './components/TableView'
 import { CompareView, planColor } from './components/CompareView'
 import { AiView } from './components/AiView'
-import { Verdict, verdict } from './components/Summary'
-import { CashChart } from './components/Charts'
+import { verdict } from './components/Summary'
 
 type Tab = 'input' | 'result' | 'table' | 'compare' | 'ai'
 const TABS: { key: Tab; label: string }[] = [
@@ -102,18 +101,10 @@ function Body({ tab, setTab, plan, plans, setPlan, addPlan, replacePlan }: {
   switch (tab) {
     case 'input':
       return (
-        <div className="gd-split">
+        <>
           <InputView plan={plan} res={res} set={setPlan} />
-          <aside className="gd-sticky live">
-            <Verdict plan={plan} res={res} compact />
-            <section className="gd-card live__chart">
-              <div className="gd-card__head"><h2 className="gd-card__title gd-card__title--plain" style={{ fontSize: 16 }}>資金の推移</h2></div>
-              <div className="gd-card__body"><CashChart res={res} /></div>
-            </section>
-            <button type="button" className="gd-btn gd-btn--primary gd-btn--block" onClick={() => { setTab('result'); window.scrollTo({ top: 0 }) }}>結果をくわしく見る</button>
-          </aside>
           <FloatSummary plan={plan} res={res} onOpen={() => { setTab('result'); window.scrollTo({ top: 0 }) }} />
-        </div>
+        </>
       )
     case 'result':
       return <ResultView plan={plan} res={res} onApply={(p) => setPlan(() => p)} onSaveAs={(p, name) => addPlan(clonePlan(p, name))} />
@@ -126,7 +117,7 @@ function Body({ tab, setTab, plan, plans, setPlan, addPlan, replacePlan }: {
   }
 }
 
-/** スマホで入力中も、結論を画面の下に出しておく */
+/** 入力中も、結論を画面の下に出しておく（押すと結果のタブへ）。画面は1カラムにそろえる */
 function FloatSummary({ plan, res, onOpen }: { plan: Plan; res: ReturnType<typeof simulate>; onOpen: () => void }) {
   const v = verdict(plan, res)
   return (
