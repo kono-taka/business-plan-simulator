@@ -44,10 +44,10 @@ export function Verdict({ plan, res, compact }: { plan: Plan; res: SimResult; co
       <div className="gd-verdict__title" style={compact ? { fontSize: 20 } : undefined}>{v.title}</div>
       {!compact && <p className="gd-verdict__desc">{v.desc}</p>}
       <div className="gd-stats">
-        <Stat label="黒字になる月" value={k.profitMonth == null ? `${Y}年以内はなし` : monthName(res, k.profitMonth, compact)} sub={compact && k.profitMonth != null ? ymLabel(res.months[k.profitMonth].ym) : undefined} tone={k.profitMonth == null ? 'danger' : undefined} small />
+        <Stat label="黒字になる月" value={k.profitMonth == null ? `${Y}年以内はなし` : monthName(res, k.profitMonth, true)} sub={k.profitMonth != null ? ymLabel(res.months[k.profitMonth].ym) : undefined} tone={k.profitMonth == null ? 'danger' : undefined} small />
         <Stat label="いちばん少ない資金" value={yen(k.minCash)} tone={k.minCash < 0 ? 'danger' : undefined} sub={k.fundingGap > 0 ? `あと${yen(k.fundingGap)}必要` : compact ? ymLabel(res.months[k.minCashMonth].ym) : monthName(res, k.minCashMonth)} />
         <Stat label={`${Y}年目の営業利益`} value={yen(k.lastOperatingProfit)} tone={k.lastOperatingProfit < 0 ? 'danger' : 'good'} sub={`売上 ${yen(k.lastRevenue)}`} />
-        {!compact && <Stat label="累積の赤字が消える月" value={k.cumBreakevenMonth == null ? `${Y}年以内はなし` : k.cumBreakevenMonth === 0 ? '赤字なし' : monthName(res, k.cumBreakevenMonth)} small sub={k.maxCumLoss < 0 ? `赤字の底 ${yen(k.maxCumLoss)}` : undefined} />}
+        {!compact && <Stat label="累積の赤字が消える月" value={k.cumBreakevenMonth == null ? `${Y}年以内はなし` : k.cumBreakevenMonth === 0 ? '赤字なし' : monthName(res, k.cumBreakevenMonth, true)} small sub={[k.cumBreakevenMonth ? ymLabel(res.months[k.cumBreakevenMonth].ym) : '', k.maxCumLoss < 0 ? `赤字の底 ${yen(k.maxCumLoss)}` : ''].filter(Boolean).join('・') || undefined} />}
       </div>
     </div>
   )
