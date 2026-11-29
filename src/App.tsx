@@ -219,7 +219,7 @@ function PlanBar({ plans, active, onSelect, onRename, onDuplicate, onNew, onDele
       <div className="planbar__tools">
         <label className="planbar__name">
           <span className="gd-visually-hidden">プランの名前</span>
-          <input className="gd-input" value={active.name} onChange={(e) => onRename(e.target.value)} aria-label="プランの名前" />
+          <input className="gd-input gd-input--on-page" value={active.name} onChange={(e) => onRename(e.target.value)} aria-label="プランの名前" />
         </label>
         <button type="button" className="gd-btn gd-btn--sm" onClick={onDuplicate}>複製してシナリオを作る</button>
         <div className="gd-menu-wrap">

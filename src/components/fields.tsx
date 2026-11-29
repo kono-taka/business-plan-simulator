@@ -2,7 +2,7 @@
  * 入力の部品。見た目はすべて共通デザインシステム（gd-*）のクラスで作る。
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { addMonths, ymLabel, ymToIndex } from '../model/month'
+import { indexToYm, ymToIndex } from '../model/month'
 
 export function Help({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -100,23 +100,43 @@ export function SelectField<T extends string | number>({ label, value, options, 
   )
 }
 
-/** 月を選ぶ。計画の1年前から終わりまで */
+/** 月を選ぶ。年・月の2つのプルダウン（gd-ym）。年は計画の1年前から終わりまで */
 export function MonthField({ label, value, onChange, planStart, years, emptyLabel, help, note }: {
   label: string; value: string | undefined; onChange: (v: string | undefined) => void; planStart: string; years: number; emptyLabel?: string; help?: ReactNode; note?: ReactNode
 }) {
+  const id = useId()
   const s = ymToIndex(planStart)
-  const opts: { value: string; label: string }[] = []
-  if (emptyLabel) opts.push({ value: '', label: emptyLabel })
-  for (let k = -12; k < years * 12; k++) {
-    const ym = addMonths(planStart, k)
-    opts.push({ value: ym, label: k < 0 ? `${ymLabel(ym)}（開始前）` : ymLabel(ym) })
-  }
   const v = value ?? ''
-  if (v && !opts.some((o) => o.value === v)) {
-    const vi = ymToIndex(v)
-    opts.splice(vi < s ? (emptyLabel ? 1 : 0) : opts.length, 0, { value: v, label: ymLabel(v) })
+  const vi = v ? ymToIndex(v) : NaN
+  const first = Math.floor((s - 12) / 12)
+  const last = Math.floor((s + years * 12 - 1) / 12)
+  const ys: number[] = []
+  for (let y = Math.min(first, Number.isNaN(vi) ? first : Math.floor(vi / 12)); y <= Math.max(last, Number.isNaN(vi) ? last : Math.floor(vi / 12)); y++) ys.push(y)
+  const y = Number.isNaN(vi) ? '' : String(Math.floor(vi / 12))
+  const m = Number.isNaN(vi) ? '' : String((vi % 12) + 1)
+  const pick = (yy: string, mm: string) => {
+    if (!yy) return onChange(undefined)
+    onChange(indexToYm(Number(yy) * 12 + Number(mm || ((s % 12) + 1)) - 1))
   }
-  return <SelectField label={label} value={v} options={opts} onChange={(x) => onChange(x || undefined)} help={help} note={note} />
+  const before = !Number.isNaN(vi) && vi < s
+  return (
+    <div className="gd-field gd-field--wide">
+      <label htmlFor={id}><Label label={label} help={help} /></label>
+      <div className="gd-ym">
+        <select id={id} className="gd-select" aria-label={`${label}（年）`} value={y} onChange={(e) => pick(e.target.value, m)}>
+          {emptyLabel && <option value="">{emptyLabel}</option>}
+          {ys.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+        <span className="gd-ym__unit">年</span>
+        <select className="gd-select" aria-label={`${label}（月）`} value={m} disabled={!y} onChange={(e) => pick(y, e.target.value)}>
+          {!y && <option value="">—</option>}
+          {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+        </select>
+        <span className="gd-ym__unit">月</span>
+      </div>
+      <span className="gd-field__note">{before ? '計画の開始前' : note}</span>
+    </div>
+  )
 }
 
 export function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; desc?: string }[]; onChange: (v: T) => void; label?: string }) {

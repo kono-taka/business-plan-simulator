@@ -85,13 +85,13 @@ export function CashChart({ res }: { res: SimResult }) {
         <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="cashFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset={0} stopColor="var(--gd-c-2)" stopOpacity={0.22} />
-              <stop offset={zeroAt} stopColor="var(--gd-c-2)" stopOpacity={0.06} />
+              <stop offset={0} stopColor="var(--gd-c-1)" stopOpacity={0.22} />
+              <stop offset={zeroAt} stopColor="var(--gd-c-1)" stopOpacity={0.06} />
               <stop offset={zeroAt} stopColor="var(--gd-c-neg)" stopOpacity={0.12} />
               <stop offset={1} stopColor="var(--gd-c-neg)" stopOpacity={0.3} />
             </linearGradient>
             <linearGradient id="cashStroke" x1="0" y1="0" x2="0" y2="1">
-              <stop offset={zeroAt} stopColor="var(--gd-c-2)" />
+              <stop offset={zeroAt} stopColor="var(--gd-c-1)" />
               <stop offset={zeroAt} stopColor="var(--gd-c-neg)" />
             </linearGradient>
           </defs>
@@ -99,7 +99,7 @@ export function CashChart({ res }: { res: SimResult }) {
           <XAxis dataKey="ym" {...axis} ticks={yearTicks(data.map((d) => d.ym))} interval="preserveStart" minTickGap={12} tickFormatter={ymLabel} />
           <YAxis tickFormatter={tickMan} width={64} {...axis} axisLine={false} />
           <ReferenceLine y={0} stroke="var(--gd-danger)" strokeDasharray="4 4" />
-          <Tooltip content={({ active, payload }) => active && payload?.length ? <Tip title={ymLabel(String(payload[0].payload.ym))} rows={[{ name: '資金', value: Number(payload[0].payload.cash), color: Number(payload[0].payload.cash) < 0 ? 'var(--gd-c-neg)' : SERIES[1] }]} /> : null} />
+          <Tooltip content={({ active, payload }) => active && payload?.length ? <Tip title={ymLabel(String(payload[0].payload.ym))} rows={[{ name: '資金', value: Number(payload[0].payload.cash), color: Number(payload[0].payload.cash) < 0 ? 'var(--gd-c-neg)' : 'var(--gd-c-1)' }]} /> : null} />
           <Area type="monotone" dataKey="cash" stroke="url(#cashStroke)" strokeWidth={2} fill="url(#cashFill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
