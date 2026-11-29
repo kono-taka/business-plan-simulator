@@ -129,7 +129,8 @@ export function bizOf(plan: Plan): BizDef {
 /** その事業で聞く質問（順番どおり） */
 export function questions(plan: Plan): QKey[] {
   const sub = plan.revenues.find((r) => r.id === ID.rev)?.kind === 'subscription'
-  return sub ? ['price', 'volume', 'churn', 'cogs', 'fixed', 'staff', 'startup', 'cash'] : ['price', 'volume', 'cogs', 'fixed', 'staff', 'startup', 'cash']
+  // 答えやすいもの（いま手元にある・出ていくお金）から聞き、見込みが要る値段と売れる数は最後に聞く
+  return sub ? ['cash', 'startup', 'fixed', 'staff', 'price', 'cogs', 'volume', 'churn'] : ['cash', 'startup', 'fixed', 'staff', 'price', 'cogs', 'volume']
 }
 
 export function questionText(plan: Plan, key: QKey): QText {
@@ -299,8 +300,51 @@ export function snapshot(plan: Plan, res: SimResult): Snapshot {
 
 export interface Reaction { text: string; tone: 'good' | 'warn' | 'plain' }
 
-/** 答えに対する、ふだんの言葉での反応 */
-export function reaction(plan: Plan, res: SimResult, key: QKey): Reaction {
+/** 「わからない」を選んだときに使う目安を、言葉で */
+export function skipLabel(plan: Plan, key: QKey): string {
+  const b = bizOf(plan)
+  const d = b.d
+  switch (key) {
+    case 'price': return yen(d.price)
+    case 'volume': return `月${n1(d.volume)}${b.unit}`
+    case 'churn': return `${d.churn}%`
+    case 'cogs': return yen(Math.round((getField(plan, 'price') * d.cogsRate) / 100))
+    case 'fixed': return yen(d.fixed)
+    case 'staff': return d.staffCount > 0 ? `${d.staffCount}人・月給${yen(d.staffSalary)}` : '雇わない'
+    case 'startup': return yen(d.startup)
+    case 'cash': return yen(d.cash)
+  }
+}
+
+/** 入力欄の例として見せる数字 */
+export function exampleOf(plan: Plan, f: FieldKey): number {
+  const d = bizOf(plan).d
+  switch (f) {
+    case 'price': return d.price
+    case 'volume': return d.volume
+    case 'churn': return d.churn
+    case 'cogsYen': return Math.round((getField(plan, 'price') * d.cogsRate) / 100)
+    case 'fixed': return d.fixed
+    case 'staffCount': return Math.max(1, d.staffCount)
+    case 'staffSalary': return d.staffSalary
+    case 'startup': return d.startup
+    case 'cash': return d.cash
+  }
+}
+
+/** たとえ話に使う、きりのいい数（1・2・5 × 10^n） */
+function niceNear(v: number): number {
+  if (v <= 1) return 1
+  const pow = 10 ** Math.floor(Math.log10(v))
+  const c = [1, 2, 5, 10].map((k) => k * pow)
+  return c.reduce((a, x) => (Math.abs(x - v) < Math.abs(a - v) ? x : a))
+}
+
+/**
+ * 答えに対する、ふだんの言葉での反応。
+ * have(k) が false の質問は「まだ聞いていない」ので、その数字は使わない（勝手に試算しない）。
+ */
+export function reaction(plan: Plan, res: SimResult, key: QKey, have: (k: QKey) => boolean = () => true): Reaction {
   const b = bizOf(plan)
   const u = b.unit
   const r = rev(plan)
@@ -310,66 +354,107 @@ export function reaction(plan: Plan, res: SimResult, key: QKey): Reaction {
   const sub = r?.kind === 'subscription'
   const plain = (text: string): Reaction => ({ text, tone: 'plain' })
 
+  const m12 = res.months[Math.min(11, res.months.length - 1)]
+  // まだ聞いていない固定費・人件費は、必要な数の計算に入れない
+  const knownFixed = Math.max(0, s.fixed - (have('staff') ? 0 : m12.staff) - (have('fixed') ? 0 : getField(plan, 'fixed')))
+  const breakEven = s.unitMargin > 0 ? knownFixed / s.unitMargin : null
+  const all = (ks: QKey[]) => ks.every((k) => !questions(plan).includes(k) || have(k))
+  const word = u === '人' ? '会員' : '契約'
+  /** 人を数える商売では「売る」ではなく「来る」 */
+  const verb = u === '人' ? '来' : '売'
+  /** 毎月の支払いをまかなうのに必要な数。売れる数に答えていれば、それと比べる */
   const breakEvenText = (): Reaction => {
-    if (s.breakEven == null) return { text: '売るたびに手元に残るお金がないので、いくつ売っても赤字です。値段か仕入れを見直しましょう。', tone: 'warn' }
-    const be = Math.ceil(s.breakEven)
+    if (breakEven == null) return { text: '売るたびに手元に残るお金がないので、いくつ売っても赤字です。値段か仕入れを見直しましょう。', tone: 'warn' }
+    const be = Math.ceil(breakEven)
+    if (be <= 0) return plain('毎月かならず出ていくお金がないので、売れた分がそのまま残ります。')
     if (sub) {
+      const head = `${word}が${n0(be)}${u}を超えると、毎月の支払いをまかなえます。`
+      if (!have('volume')) return plain(head)
       const hit = res.months.find((m) => m.streams[plan.revenues.indexOf(r!)].customers >= be)
       return hit
-        ? { text: `${u === '人' ? '会員' : '契約'}が${n0(be)}${u}を超えると、毎月の支払いをまかなえます。いまのペースなら${hit.i + 1}か月目に届きます。`, tone: 'good' }
-        : { text: `${u === '人' ? '会員' : '契約'}が${n0(be)}${u}を超えると、毎月の支払いをまかなえます。いまのペースだと、${plan.years}年たっても届きません。`, tone: 'warn' }
+        ? { text: `${head}いまのペースなら${hit.i + 1}か月目に届きます。`, tone: 'good' }
+        : { text: `${head}いまのペースだと、${plan.years}年たっても届きません。`, tone: 'warn' }
     }
     const perDay = be / 30
-    const head = `赤字にならないためには、月に${n0(be)}${u}（1日あたり約${n1(perDay)}${u}）売る必要があります。`
+    const head = `毎月の支払いをまかなうには、月に${n0(be)}${u}${perDay >= 1 ? `（1日あたり約${n1(perDay)}${u}）` : ''}${verb}る必要があります。`
+    if (!have('volume')) return plain(head)
     return vol >= be
-      ? { text: `${head}いまの見込みは月${n0(vol)}${u}なので、${n0(vol - be)}${u}ぶんの余裕があります。`, tone: 'good' }
-      : { text: `${head}いまの見込みは月${n0(vol)}${u}なので、あと${n0(be - vol)}${u}足りません。`, tone: 'warn' }
+      ? { text: `${head}見込みは月${n1(vol)}${u}なので、${n1(vol - be)}${u}ぶんの余裕があります。`, tone: 'good' }
+      : { text: `${head}見込みは月${n1(vol)}${u}なので、あと${n1(be - vol)}${u}足りません。`, tone: 'warn' }
   }
+  /** 売上がなくても、手元のお金で何か月もつか */
+  const runway = (): string => {
+    if (!have('cash') || knownFixed <= 0) return ''
+    const rest = getField(plan, 'cash') - (have('startup') ? getField(plan, 'startup') : 0)
+    if (rest <= 0) return ''
+    const n = Math.floor(rest / knownFixed)
+    return n >= 1 ? `売上がまったくなくても、手元のお金で約${n0(n)}か月もちます。` : '売上がないと、手元のお金では1か月もちません。'
+  }
+  const cashText = (): Reaction => {
+    const k = res.kpis
+    return k.shortMonth != null
+      ? { text: `このままだと、${k.shortMonth + 1}か月目にお金が足りなくなります。あと${yen(k.fundingGap)}を用意できれば足ります（借りる・貯める・始めるときのお金を減らす）。`, tone: 'warn' }
+      : { text: `お金が足りなくなる月はありません。いちばん減るのは${k.minCashMonth + 1}か月目で、そのときも${yen(k.minCash)}残ります。`, tone: 'good' }
+  }
+  const ALL: QKey[] = ['cash', 'startup', 'fixed', 'staff', 'price', 'cogs', 'volume', 'churn']
 
   switch (key) {
-    case 'price':
-      return sub
-        ? plain(`月${yen(price)}。${u === '人' ? '会員' : '契約'}が100${u}になると、月の売上は${yen(price * 100)}です。`)
-        : plain(`1${u}あたり${yen(price)}。月に${n0(vol)}${u}なら、月の売上は${yen(price * vol)}です。`)
-    case 'volume': {
-      if (sub) {
-        const m12 = res.months[Math.min(11, res.months.length - 1)]
-        const c = m12.streams[plan.revenues.indexOf(r!)].customers
-        return plain(`毎月${n1(vol)}${u}ずつ増えると、1年後は約${n0(c)}${u}。そのときの月の売上は${yen(m12.revenue)}です。`)
-      }
-      return plain(`月の売上は ${yen(price)} × ${n1(vol)}${u} = ${yen(price * vol)}。1日あたりにすると約${n1(vol / 30)}${u}です。`)
+    case 'cash': {
+      if (all(ALL)) return cashText()
+      const c = getField(plan, 'cash')
+      return plain(c > 0 ? `元手は${yen(c)}。ここから、始めるときのお金と毎月の支払いを出していきます。` : '元手は0円。始めるときのお金は、借りるなどして用意することになります。')
     }
-    case 'churn': {
-      const c = getField(plan, 'churn')
-      if (c <= 0) return plain('だれもやめない前提です。実際には少しずつやめる人が出るので、1〜3%は見ておくと安心です。')
-      return plain(`毎月${c}%がやめると、増える数とやめる数がつり合って、約${n0(vol / (c / 100))}${u}で頭打ちになります（毎月入る数 ÷ やめる割合）。`)
+    case 'startup': {
+      const a = getField(plan, 'startup')
+      if (all(ALL)) {
+        if (a <= 0) return plain('始めるときにまとまったお金はかからない前提です。')
+        return s.profit > 0
+          ? { text: `始めるのに${yen(a)}。軌道に乗ったあとの月の利益（${yen(s.profit)}）で割ると、約${n0(Math.ceil(a / s.profit))}か月で取り戻せます。`, tone: 'good' }
+          : { text: `始めるのに${yen(a)}。いまの見込みでは毎月の利益が出ないので、このままでは取り戻せません。`, tone: 'warn' }
+      }
+      if (a <= 0) return plain('始めるときにまとまったお金はかからないので、元手はそのまま残ります。')
+      if (!have('cash')) return plain(`始めるのに${yen(a)}かかります。`)
+      const rest = getField(plan, 'cash') - a
+      return rest >= 0
+        ? plain(`始めるのに${yen(a)}。元手から引くと、${yen(rest)}残ります。`)
+        : { text: `始めるのに${yen(a)}。元手より${yen(-rest)}多いので、その分は借りるなどして用意する必要があります。`, tone: 'warn' }
+    }
+    case 'fixed':
+    case 'staff': {
+      const cnt = getField(plan, 'staffCount')
+      const head = key === 'staff'
+        ? `${cnt > 0 ? `人件費は月${yen(m12.staff)}${plan.entity === 'corp' ? '（社会保険などの会社負担を含む）' : ''}。` : '人を雇わないので、人件費は0円です。'}毎月かならず出ていくお金は、合わせて${yen(knownFixed)}。`
+        : `毎月かならず出ていくお金は${have('staff') ? '、人件費と合わせて' : ''}${yen(knownFixed)}。`
+      if (have('price')) { const be = breakEvenText(); return { ...be, text: head + be.text } }
+      return plain(head + runway())
+    }
+    case 'price': {
+      if (sub) return have('cogs') ? (() => { const be = breakEvenText(); return { ...be, text: `月${yen(price)}。${be.text}` } })()
+        : plain(`月${yen(price)}。${knownFixed > 0 ? `${word}が${n0(Math.ceil(knownFixed / Math.max(1, price)))}${u}で、毎月の支払い（${yen(knownFixed)}）と同じ額になります。` : `${word}が10${u}で月${yen(price * 10)}の売上になります。`}`)
+      if (have('cogs')) { const be = breakEvenText(); return { ...be, text: `1${u}あたり${yen(price)}。${be.text}` } }
+      if (knownFixed > 0 && price > 0) return plain(`1${u}あたり${yen(price)}。月に${n0(Math.ceil(knownFixed / price))}${u}${verb}ると、毎月の支払い（${yen(knownFixed)}）と同じ額になります。`)
+      const a = niceNear(b.d.volume / 2)
+      return plain(`1${u}あたり${yen(price)}。月に${n0(a)}${u}で${yen(price * a)}、${n0(a * 2)}${u}で${yen(price * a * 2)}の売上になります。`)
     }
     case 'cogs': {
       const cy = getField(plan, 'cogsYen')
       const left = price - cy
       if (left <= 0) return { text: `${yen(price)}で売って、仕入れが${yen(cy)}。売るたびにお金が減ってしまいます。`, tone: 'warn' }
-      return plain(`${yen(price)}のうち${yen(cy)}が仕入れ・材料（売値の${Math.round((cy / Math.max(1, price)) * 100)}%。これを「原価率」といいます）。1${u}あたり${yen(left)}が手元に残ります。`)
-    }
-    case 'fixed':
-      return { ...breakEvenText(), text: `毎月かならず出ていくお金は、人件費と合わせて${yen(s.fixed)}。${breakEvenText().text}` }
-    case 'staff': {
-      const cnt = getField(plan, 'staffCount')
-      const m = res.months[Math.min(11, res.months.length - 1)]
       const be = breakEvenText()
-      return { ...be, text: `${cnt > 0 ? `人件費は月${yen(m.staff)}${plan.entity === 'corp' ? '（社会保険などの会社負担を含む）' : ''}。` : '人を雇わないので、人件費は0円です。'}${be.text}` }
+      return { ...be, text: `${yen(price)}のうち${yen(cy)}が仕入れ・材料で、1${u}あたり${yen(left)}が手元に残ります。${be.text}` }
     }
-    case 'startup': {
-      const a = getField(plan, 'startup')
-      if (a <= 0) return plain('始めるときにまとまったお金はかからない前提です。')
-      return s.profit > 0
-        ? { text: `始めるのに${yen(a)}。軌道に乗ったあとの月の利益（${yen(s.profit)}）で割ると、約${n0(Math.ceil(a / s.profit))}か月で取り戻せます。`, tone: 'good' }
-        : { text: `始めるのに${yen(a)}。いまの見込みでは毎月の利益が出ないので、このままでは取り戻せません。`, tone: 'warn' }
+    case 'volume': {
+      const be = breakEvenText()
+      if (sub) {
+        const c = m12.streams[plan.revenues.indexOf(r!)].customers
+        return { ...be, text: `毎月${n1(vol)}${u}ずつ増えると、1年後は約${n0(c)}${u}。そのときの月の売上は${yen(m12.revenue)}です。${be.text}` }
+      }
+      return { ...be, text: `月の売上は ${yen(price)} × ${n1(vol)}${u} = ${yen(price * vol)}。${be.text}` }
     }
-    case 'cash': {
-      const k = res.kpis
-      return k.shortMonth != null
-        ? { text: `このままだと、${k.shortMonth + 1}か月目にお金が足りなくなります。あと${yen(k.fundingGap)}を用意できれば足ります（借りる・貯める・始めるときのお金を減らす）。`, tone: 'warn' }
-        : { text: `お金が足りなくなる月はありません。いちばん減るのは${k.minCashMonth + 1}か月目で、そのときも${yen(k.minCash)}残ります。`, tone: 'good' }
+    case 'churn': {
+      const c = getField(plan, 'churn')
+      if (c <= 0) return plain('だれもやめない前提です。実際には少しずつやめる人が出るので、1〜3%は見ておくと安心です。')
+      return plain(`毎月${c}%がやめると、増える数とやめる数がつり合って、約${n0(vol / (c / 100))}${u}で頭打ちになります（毎月入る数 ÷ やめる割合）。`)
     }
   }
 }

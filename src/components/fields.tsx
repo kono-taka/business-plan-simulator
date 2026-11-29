@@ -43,8 +43,11 @@ export function NumField(props: {
   decimals?: number
   min?: number
   max?: number
+  /** まだ答えていない欄。数字を入れず、空で見せる */
+  blank?: boolean
+  placeholder?: string
 }) {
-  const { label, value, onChange, unit, help, note, decimals = 1, min = 0, max } = props
+  const { label, value, onChange, unit, help, note, decimals = 1, min = 0, max, blank = false, placeholder } = props
   const [text, setText] = useState<string | null>(null)
   const id = useId()
   const commit = (s: string) => {
@@ -60,9 +63,10 @@ export function NumField(props: {
           id={id}
           className="gd-input gd-input--num"
           inputMode="decimal"
-          value={text ?? fmt(value, decimals)}
-          onFocus={(e) => { setText(Number.isFinite(value) ? String(Math.round(value * 10 ** decimals) / 10 ** decimals) : ''); requestAnimationFrame(() => e.target.select()) }}
-          onChange={(e) => { setText(e.target.value); commit(e.target.value) }}
+          value={text ?? (blank ? '' : fmt(value, decimals))}
+          placeholder={placeholder}
+          onFocus={(e) => { setText(blank ? '' : Number.isFinite(value) ? String(Math.round(value * 10 ** decimals) / 10 ** decimals) : ''); if (!blank) requestAnimationFrame(() => e.target.select()) }}
+          onChange={(e) => { setText(e.target.value); if (!blank || e.target.value.trim() !== '') commit(e.target.value) }}
           onBlur={() => setText(null)}
           style={unit ? { paddingRight: `${Math.max(36, unit.length * 14 + 22)}px` } : undefined}
         />

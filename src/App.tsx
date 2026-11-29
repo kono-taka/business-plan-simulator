@@ -227,7 +227,7 @@ function Welcome({ onBiz, onStart, onAi, onCancel }: { onBiz: (t: BizType) => vo
     <div className="gd-reading gd-stack gd-stack--lg welcome">
       <div className="welcome__lead">
         <h2>質問に答えるだけで、事業の見通しがわかる</h2>
-        <p>値段・売れる数・毎月の支払いを1つずつ答えると、いつ黒字になるか、お金が足りるかが出ます。3分ほどで、わからない所は飛ばして大丈夫です。</p>
+        <p>手元のお金や毎月の支払いなど、答えやすいところから1つずつ聞きます。いつ黒字になるか、お金が足りるかが出ます。3分ほどで、わからない所は飛ばして大丈夫です。</p>
         {onCancel && <button type="button" className="gd-btn gd-btn--sm" style={{ marginTop: 12 }} onClick={onCancel}>やめて、今の計画に戻る</button>}
       </div>
       <section className="gd-card">

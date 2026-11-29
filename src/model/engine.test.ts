@@ -342,7 +342,7 @@ describe('質問で作る', () => {
     expect(pending(p).includes('price')).toBe(false)
     p = skip(p, 'price')
     expect(getField(p, 'price')).toBe(1200)
-    expect(pending(p)[0]).toBe('price')
+    expect(pending(p)[0]).toBe('cash') // 答えやすい「手元のお金」から聞く
   })
 
   it('値段を変えても、1回あたりの仕入れ（円）は変わらない', () => {
@@ -351,6 +351,27 @@ describe('質問で作る', () => {
     for (const v of [2, 20, 200, 2000]) p = setField(p, 'price', v) // 1文字ずつ打つ途中も通る
     expect(getField(p, 'cogsYen')).toBe(400)
     expect(p.revenues[0].cogsRate).toBeCloseTo(20)
+  })
+
+  it('まだ聞いていない数字は、反応に使わない', () => {
+    let p = startPlan('freelance', S)
+    p = setField(p, 'price', 400000)
+    const asked = (ks: string[]) => (k: string) => ks.includes(k)
+    // 値段だけ答えた段階: 目安の「月2件」で売上を言い切らない
+    const t = reaction(p, simulate(p), 'price', asked(['price'])).text
+    expect(t).not.toContain('なので')
+    expect(t).toContain('1件で40万円')
+    // 固定費の段階: まだ聞いていない人件費を足さない
+    let q = startPlan('restaurant', S)
+    q = setField(setField(setField(q, 'price', 1000), 'cogsYen', 400), 'fixed', 120000)
+    const f = reaction(q, simulate(q), 'fixed', asked(['price', 'volume', 'cogs', 'fixed'])).text
+    expect(f).toContain('12万円')
+    expect(f).not.toContain('人件費')
+    expect(f).toContain('月に200人')
+    expect(f).toContain('来る必要')
+    // 支払いを先に答えていれば、値段の時点で「何件で支払いと同じか」を返す
+    p = setField(p, 'fixed', 80000)
+    expect(reaction(p, simulate(p), 'price', asked(['cash', 'startup', 'fixed', 'staff', 'price'])).text).toContain('月に1件売ると、毎月の支払い（8万円）と同じ額')
   })
 
   it('仕入れにまだ答えていないあいだは、値段を変えると割合のほうを保つ', () => {
