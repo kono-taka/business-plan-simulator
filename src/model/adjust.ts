@@ -1,0 +1,61 @@
+/**
+ * 「もしも」の調整。プランそのものは変えずに、主要な変数をまとめて上げ下げする。
+ * 値は % の増減（+10 = 1.1倍）。
+ */
+import type { Plan } from './types'
+
+export interface Adjust {
+  price: number
+  volume: number
+  churn: number
+  cogs: number
+  staff: number
+  fixed: number
+  invest: number
+  delay: number
+}
+
+export const NO_ADJUST: Adjust = { price: 0, volume: 0, churn: 0, cogs: 0, staff: 0, fixed: 0, invest: 0, delay: 0 }
+
+export const ADJUST_LABELS: { key: keyof Adjust; label: string; help: string; min: number; max: number; step: number; unit: string }[] = [
+  { key: 'price', label: '単価・月額', help: '売上の単価・月額・固定の売上をまとめて上げ下げ', min: -50, max: 50, step: 5, unit: '%' },
+  { key: 'volume', label: '数量・客数', help: '売れる数・新規契約数・最初の契約数をまとめて上げ下げ', min: -50, max: 50, step: 5, unit: '%' },
+  { key: 'churn', label: '解約率', help: '月額サービスの解約率を上げ下げ（+50% なら 2% → 3%）', min: -50, max: 100, step: 10, unit: '%' },
+  { key: 'cogs', label: '原価率', help: '原価率をまとめて上げ下げ（+10% なら 30% → 33%）', min: -50, max: 50, step: 5, unit: '%' },
+  { key: 'staff', label: '人件費', help: '給与をまとめて上げ下げ', min: -50, max: 50, step: 5, unit: '%' },
+  { key: 'fixed', label: '経費', help: '経費（固定費と売上連動費）をまとめて上げ下げ', min: -50, max: 50, step: 5, unit: '%' },
+  { key: 'invest', label: '投資額', help: '設備投資・一括費用をまとめて上げ下げ', min: -50, max: 100, step: 10, unit: '%' },
+  { key: 'delay', label: '売上の開始', help: '売上の立ち上がりを何か月遅らせるか', min: 0, max: 12, step: 1, unit: 'か月' },
+]
+
+export function isAdjusted(a: Adjust): boolean {
+  return Object.values(a).some((v) => v !== 0)
+}
+
+export function applyAdjust(plan: Plan, a: Adjust): Plan {
+  if (!isAdjusted(a)) return plan
+  const f = (v: number) => 1 + v / 100
+  const shift = (ym: string) => {
+    if (!a.delay) return ym
+    const [y, m] = ym.split('-').map(Number)
+    const n = y * 12 + (m - 1) + a.delay
+    return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`
+  }
+  return {
+    ...plan,
+    revenues: plan.revenues.map((r) => ({
+      ...r,
+      start: shift(r.start),
+      price: r.price * f(a.price),
+      amount: r.amount * f(a.price),
+      quantity: r.quantity * f(a.volume),
+      newCustomers: r.newCustomers * f(a.volume),
+      customers0: r.customers0 * f(a.volume),
+      churnRate: Math.min(100, r.churnRate * f(a.churn)),
+      cogsRate: Math.min(100, r.cogsRate * f(a.cogs)),
+    })),
+    staff: plan.staff.map((s) => ({ ...s, monthlySalary: s.monthlySalary * f(a.staff) })),
+    costs: plan.costs.map((c) => ({ ...c, amount: c.amount * f(a.fixed), ratio: c.ratio * f(a.fixed) })),
+    investments: plan.investments.map((i) => ({ ...i, amount: i.amount * f(a.invest) })),
+  }
+}

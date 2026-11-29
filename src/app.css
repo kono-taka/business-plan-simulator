@@ -1,0 +1,94 @@
+/*
+ * このプロダクトだけの見た目。
+ * 色・余白・角丸は共通デザインシステムのトークン（--gd-*）だけを使う。
+ * ほかのプロダクトでも使えそうな部品は、ここではなく generic-design に足す。
+ */
+
+/* ---- プラン ---- */
+.planbar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.planbar__plans { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.planbar__plans .gd-choice__opt { min-height: 38px; padding: 6px 12px 6px 10px; font-size: 14.5px; }
+.planbar__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.planbar__name .gd-input { height: 34px; width: 180px; font-size: 14.5px; font-weight: 700; }
+
+/* ---- 入力中の結果（右の列） ---- */
+.live { display: flex; flex-direction: column; gap: 12px; }
+.live .gd-stats { grid-template-columns: 1fr 1fr 1fr; }
+.live .gd-stat__value { font-size: 17px !important; white-space: normal; }
+.live .gd-verdict { padding: 18px; }
+.live__chart .gd-card__body { padding: 8px 12px 14px; }
+@media (max-width: 1100px) { .live .gd-stats { grid-template-columns: 1fr; } }
+
+/* スマホ: 結論を画面の下に浮かせる */
+.float-sum { display: none; }
+@media (max-width: 960px) {
+  .live { display: none; }
+  .float-sum {
+    display: flex; flex-direction: column; gap: 2px; text-align: left;
+    position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 30;
+    padding: 10px 16px; border-radius: var(--gd-radius-md); border: 1px solid var(--gd-line);
+    background: var(--gd-surface); box-shadow: var(--gd-shadow-pop); color: var(--gd-ink);
+  }
+  .float-sum--good { border-left: 6px solid var(--gd-good); }
+  .float-sum--warn { border-left: 6px solid var(--gd-warn); }
+  .float-sum--danger { border-left: 6px solid var(--gd-danger); }
+  .float-sum__title { font-weight: 800; font-size: 15px; }
+  .float-sum__sub { font-size: 12.5px; color: var(--gd-ink-muted); }
+  .gd-app:has(.float-sum) { padding-bottom: 110px; }
+}
+
+/* ---- グラフのツールチップ ---- */
+.chart-tip { background: var(--gd-surface); border: 1px solid var(--gd-line); border-radius: var(--gd-radius-sm); box-shadow: var(--gd-shadow-pop); padding: 10px 12px; font-size: 13px; min-width: 170px; }
+.chart-tip__title { font-weight: 800; margin-bottom: 4px; color: var(--gd-ink); }
+.chart-tip__row { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; color: var(--gd-ink-muted); }
+.chart-tip__row i { width: 10px; height: 10px; border-radius: 3px; }
+.chart-tip__row b { color: var(--gd-ink); font-variant-numeric: tabular-nums; }
+.recharts-surface:focus, .recharts-wrapper:focus, .recharts-sector:focus { outline: none; }
+
+/* ---- 利益の分解 ---- */
+.bridge { display: flex; flex-direction: column; gap: 8px; }
+.bridge__row { display: grid; grid-template-columns: 7.5em 1fr 7em 3em; align-items: center; gap: 10px; font-size: 14px; }
+.bridge__row.is-total { font-weight: 800; }
+.bridge__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bridge__track { position: relative; height: 22px; }
+.bridge__bar { position: absolute; top: 0; bottom: 0; border-radius: 4px; border: 1px solid transparent; }
+.bridge__value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bridge__pct { text-align: right; color: var(--gd-ink-muted); font-size: 12.5px; }
+@media (max-width: 520px) { .bridge__row { grid-template-columns: 6em 1fr 6.5em; } .bridge__pct { display: none; } }
+
+/* ---- 感応度 ---- */
+.sens { display: flex; flex-direction: column; gap: 6px; }
+.sens__head, .sens__row { display: grid; grid-template-columns: 7em 1fr 1fr; gap: 8px; align-items: center; }
+.sens__head { font-size: 12.5px; color: var(--gd-ink-muted); font-weight: 700; }
+.sens__head span:nth-child(2) { text-align: right; padding-right: 4px; }
+.sens__label { font-size: 14px; font-weight: 700; }
+.sens__cell { position: relative; height: 30px; display: flex; align-items: center; }
+.sens__row .sens__cell:nth-of-type(2) { justify-content: flex-end; }
+.sens__bar { position: absolute; top: 6px; bottom: 6px; border-radius: 4px; opacity: .85; max-width: 50%; }
+.sens__row .sens__cell:nth-of-type(2) .sens__bar { right: 0 !important; left: auto !important; max-width: 100%; }
+.sens__row .sens__cell:nth-of-type(3) .sens__bar { left: 0 !important; right: auto !important; max-width: 100%; }
+.sens__val { position: relative; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 6px; background: color-mix(in srgb, var(--gd-surface) 80%, transparent); border-radius: 4px; }
+.sens__row { border-top: 1px solid var(--gd-grid); padding-top: 6px; }
+
+/* ---- もしも ---- */
+.whatif { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 24px; }
+.whatif__row { display: grid; grid-template-columns: 7.5em 1fr 4.2em; align-items: center; gap: 10px; }
+.whatif__label { font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.whatif__val { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--gd-ink-muted); }
+.whatif__val.is-on { color: var(--gd-accent); font-weight: 800; }
+
+/* ---- 内訳 ---- */
+.formula { font-weight: 800; font-size: 16px; padding: 10px 14px; border-radius: var(--gd-radius-sm); background: var(--gd-accent-weak); }
+.explain-notes { margin: 0; padding-left: 1.2em; font-size: 14px; color: var(--gd-ink-muted); line-height: 1.8; }
+
+/* ---- 比較 ---- */
+.compare-pick { padding: 6px 12px; border: 1px solid var(--gd-line); border-radius: var(--gd-radius-pill); background: var(--gd-surface); }
+.th-plan { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---- 最初の画面 ---- */
+.welcome__lead { padding: 12px 4px 0; }
+.welcome__lead h2 { font-size: clamp(24px, 4vw, 32px); font-weight: 800; }
+.welcome__lead p { margin-top: 10px; color: var(--gd-ink-muted); font-size: 16px; }
+
+.season-grid { gap: 10px 8px; }
+.gd-item .gd-readout { margin-top: 12px; }
