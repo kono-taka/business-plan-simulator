@@ -3,7 +3,7 @@
  * 計算の透明性のため、どの数字も月ごとの式までさかのぼれるようにする。
  */
 import type { Plan } from './types'
-import type { MonthRow, SimResult, SumKey } from './engine'
+import { factorProduct, type MonthRow, type SimResult, type SumKey } from './engine'
 import { num, yen } from './format'
 import { ymLabel } from './month'
 
@@ -82,6 +82,7 @@ export interface Explain {
   total?: string
 }
 
+export const BASIS_LABEL: Record<string, string> = { quantity: '売れた数', customers: '契約数', newCustomers: '新規の契約数', headcount: '人数' }
 const r1 = (v: number) => num(v, v < 10 ? 2 : v < 100 ? 1 : 0)
 
 export function explain(plan: Plan, res: SimResult, key: LineKey, year: number): Explain {
@@ -97,7 +98,12 @@ export function explain(plan: Plan, res: SimResult, key: LineKey, year: number):
     if (s.kind !== 'subscription' && s.rampMonths > 0) notes.push(`立ち上がり: 始めてから${s.rampMonths}か月かけて、0%から100%まで直線的に増やしています。`)
     if (s.seasonality) notes.push('季節の波: 月ごとの倍率（100 = ふつう）をかけています。')
     const g = s.kind === 'unit' ? [s.priceGrowth, s.quantityGrowth] : s.kind === 'subscription' ? [s.priceGrowth, s.newCustomersGrowth] : [s.amountGrowth]
-    if (g.some((x) => x)) notes.push('伸び率: 売上が始まった月から1年ごとに、その割合で増やしています（毎年の階段状）。')
+    if (g.some((x) => x) || s.factors?.some((f) => f.growth)) notes.push('伸び率: 売上が始まった月から1年ごとに、その割合で増やしています（毎年の階段状）。')
+    if (s.kind !== 'fixed' && s.factors?.length) {
+      const expr = s.factors.map((f, fi) => `${fi === 0 ? '' : f.op === 'div' ? '÷ ' : '× '}${f.name}（${num(f.value, 2)}${f.unit}）`).join(' ')
+      notes.unshift(`${s.kind === 'unit' ? '数量' : '新規'} = ${expr} = ${r1(factorProduct(s.factors))}`)
+    }
+    if (s.kind !== 'fixed' && (s.capacity ?? 0) > 0) notes.push(`上限: 1か月に${num(s.capacity!)}まで。これを超える分は売上に入れていません${ms.some((r) => r.streams[i].capped) ? '（この年は上限に達した月があります）' : ''}。`)
     if (s.kind === 'unit') {
       return {
         title: `${s.name} の売上 ${yl}`, formula: '売上 = 単価 × 数量', notes,
@@ -148,6 +154,15 @@ export function explain(plan: Plan, res: SimResult, key: LineKey, year: number):
         title: `${c.name} ${yl}`, formula: `経費 = 売上 × ${c.ratio}%`, notes: ['売上に連動して増減する経費（変動費）です。'],
         columns: ['月', '売上', '経費'],
         rows: ms.map((r) => ({ label: label(r), cells: [yen(r.revenue), yen(r.costBy[i])] })),
+        total: total(key),
+      }
+    }
+    if (c.kind === 'per') {
+      const b = BASIS_LABEL[c.basis ?? 'quantity']
+      return {
+        title: `${c.name} ${yl}`, formula: `経費 = ${b}1つあたり ${num(c.amount)}円 × ${b}`, notes: [c.basis === 'headcount' ? '雇っている人数に合わせて増減する経費です。' : `${b}に合わせて増減する経費（変動費）です。`],
+        columns: ['月', '経費'],
+        rows: ms.map((r) => ({ label: label(r), cells: [yen(r.costBy[i])] })),
         total: total(key),
       }
     }

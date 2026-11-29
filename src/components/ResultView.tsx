@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { Plan } from '../model/types'
 import { simulate, type SimResult } from '../model/engine'
 import { ADJUST_LABELS, applyAdjust, isAdjusted, NO_ADJUST, type Adjust } from '../model/adjust'
@@ -8,7 +8,8 @@ import { Card, Choice, Help } from './fields'
 import { Verdict, monthName } from './Summary'
 import { CashChart, CostStackChart, ProfitBridge, RevenueProfitChart, SensitivityBars } from './Charts'
 
-export function ResultView({ plan, res, onApply, onSaveAs }: { plan: Plan; res: SimResult; onApply: (p: Plan) => void; onSaveAs: (p: Plan, name: string) => void }) {
+/** 「計画」の画面。上から 結論 → 数字を直す（children）→ もしも → 推移 → 内訳 の順に、1カラムで並べる */
+export function ResultView({ plan, res, onApply, onSaveAs, children }: { plan: Plan; res: SimResult; onApply: (p: Plan) => void; onSaveAs: (p: Plan, name: string) => void; children?: ReactNode }) {
   const [adj, setAdj] = useState<Adjust>(NO_ADJUST)
   const adjusted = isAdjusted(adj)
   const shownPlan = useMemo(() => applyAdjust(plan, adj), [plan, adj])
@@ -21,9 +22,22 @@ export function ResultView({ plan, res, onApply, onSaveAs }: { plan: Plan; res: 
 
   return (
     <div className="gd-stack gd-stack--lg">
-      <Verdict plan={shownPlan} res={shown} />
+      <nav className="gd-toc" data-gd-toc aria-label="このページの中">
+        <div className="gd-toc__list">
+          <a className="gd-toc__link" href="#sec-top">結論</a>
+          <a className="gd-toc__link" href="#sec-edit">数字を直す</a>
+          <a className="gd-toc__link" href="#sec-whatif">もしも</a>
+          <a className="gd-toc__link" href="#sec-trend">推移</a>
+          <a className="gd-toc__link" href="#sec-sens">効く数字</a>
+          <a className="gd-toc__link" href="#sec-detail">内訳</a>
+        </div>
+        <div className="gd-toc__progress"></div>
+      </nav>
+      <div id="sec-top" className="sec-anchor"><Verdict plan={shownPlan} res={shown} /></div>
 
-      <Card title="もしも" desc="前提をまとめて動かして、結果がどう変わるかを試せます。入力した数字はそのままです。">
+      {children}
+
+      <Card id="sec-whatif" title="もしも" desc="前提をまとめて動かして、結果がどう変わるかを試せます。入力した数字はそのままです。">
         <div className="whatif">
           {ADJUST_LABELS.filter((a) => (a.key !== 'churn' || plan.revenues.some((r) => r.kind === 'subscription')) && (a.key !== 'invest' || plan.investments.length)).map((a) => (
             <label key={a.key} className="whatif__row">
@@ -49,7 +63,7 @@ export function ResultView({ plan, res, onApply, onSaveAs }: { plan: Plan; res: 
         )}
       </Card>
 
-      <Card title="売上と利益の推移" desc="年ごとの売上と営業利益。">
+      <Card id="sec-trend" title="売上と利益の推移" desc="年ごとの売上と営業利益。">
         <RevenueProfitChart res={shown} />
       </Card>
 
@@ -57,7 +71,7 @@ export function ResultView({ plan, res, onApply, onSaveAs }: { plan: Plan; res: 
         <CashChart res={shown} />
       </Card>
 
-      <Card title="どの変数が効くか" desc="それぞれの前提だけを10%動かしたときの変化。上にあるほど、結果を大きく左右します。">
+      <Card id="sec-sens" title="どの数字が効くか" desc="それぞれの前提だけを10%動かしたときの変化。上にあるほど、結果を大きく左右します。">
         <div style={{ marginBottom: 14 }}>
           <Choice value={metric} onChange={setMetric} options={[{ value: 'profit', label: `${plan.years}年目の営業利益` }, { value: 'cash', label: 'いちばん少ない資金' }]} />
         </div>
@@ -69,7 +83,7 @@ export function ResultView({ plan, res, onApply, onSaveAs }: { plan: Plan; res: 
         )}
       </Card>
 
-      <Card title={`${plan.years}年目の利益の分解`} desc="売上から、何がどれだけ引かれて利益が残るか。右の%は売上に対する割合。">
+      <Card id="sec-detail" title={`${plan.years}年目の利益の分解`} desc="売上から、何がどれだけ引かれて利益が残るか。右の%は売上に対する割合。">
         <ProfitBridge res={shown} />
       </Card>
 

@@ -27,7 +27,14 @@ export const SCHEMA_TEXT = `{
       "priceGrowth": 0, "quantityGrowth": 5,   // 1年ごとの伸び（%）
       "rampMonths": 6,             // 立ち上がり期間（か月）。0なら初月から100%
       "cogsRate": 32,              // 原価率（%）
-      "seasonality": [90,85,100,100,100,95,105,110,95,100,105,120] // 任意。1〜12月の倍率（100=ふつう）
+      "seasonality": [90,85,100,100,100,95,105,110,95,100,105,120], // 任意。1〜12月の倍率（100=ふつう）
+      "factors": [                 // 任意。数量を掛け算に分ける。書いたら quantity ではなくこの積が1か月の数量になる
+        { "name": "席数", "value": 20, "unit": "席", "growth": 0 },
+        { "name": "1日の回転数", "value": 5, "unit": "回", "growth": 5 },   // growth = この数字の1年ごとの伸び（%）
+        { "name": "月の営業日数", "value": 26, "unit": "日", "growth": 0 }
+        // unit が "%" なら 100 で割って掛ける（来店率 3% → ×0.03）。"op": "div" を付けると割り算（広告費 ÷ 1人を集める費用）
+      ],
+      "capacity": 3120             // 任意。1か月にこなせる上限。超える分は売上にならない。0 か省略で上限なし
     },
     { "name": "月額プラン", "kind": "subscription", "start": "YYYY-MM",
       "price": 9800,               // 1契約の月額（円）
@@ -35,7 +42,7 @@ export const SCHEMA_TEXT = `{
       "newCustomers": 15,          // 1か月の新規契約数
       "newCustomersGrowth": 40,    // 新規契約数の1年ごとの伸び（%）
       "churnRate": 2,              // 解約率（%/月）
-      "priceGrowth": 0, "cogsRate": 12 },
+      "priceGrowth": 0, "cogsRate": 12 },   // subscription の factors は「1か月の新規契約数」を分ける。capacity は契約数の上限
     { "name": "顧問料", "kind": "fixed", "start": "YYYY-MM",
       "amount": 300000,            // 毎月の金額（円）
       "amountGrowth": 0, "rampMonths": 0, "cogsRate": 0 }
@@ -48,7 +55,9 @@ export const SCHEMA_TEXT = `{
   ],
   "costs": [                       // 経費。kind で形を選ぶ
     { "name": "家賃", "kind": "fixed", "amount": 300000, "growth": 0, "start": "YYYY-MM", "end": null },
-    { "name": "広告費", "kind": "ratio", "ratio": 3, "start": "YYYY-MM" }   // 売上の何%か
+    { "name": "広告費", "kind": "ratio", "ratio": 3, "start": "YYYY-MM" },  // 売上の何%か
+    { "name": "配送料", "kind": "per", "amount": 600, "basis": "quantity", "growth": 0, "start": "YYYY-MM", "end": null }
+    // per = 1つあたりの金額 × 数。basis: quantity（売れた数）| customers（契約数）| newCustomers（新規契約数）| headcount（人数）
   ],
   "investments": [                 // 設備投資・開業費など
     { "name": "内装工事", "amount": 8000000, "month": "YYYY-MM",
@@ -67,7 +76,10 @@ export const SCHEMA_TEXT = `{
 const RULES = `## このツールの計算ルール（前提として理解しておくこと）
 - 金額はすべて円・税抜。率は % の数字（30 = 30%）。月は "YYYY-MM"。
 - 売上 = 単価×数量（unit）／月額×契約数（subscription）／毎月の金額（fixed）。伸び率は1年ごとの階段状。
+- 数量は factors があればその掛け算（割り算）で決まる。「なぜその数になるか」を説明できる分け方にする（席数×回転数×営業日、通行人×入店率、広告費÷獲得単価 など）。分けられないときは quantity だけでよい。
+- capacity（上限）があれば、数量・契約数はそこで頭打ちになる。席数・稼働時間・人手で決まる上限があるなら入れる。
 - 契約数 = 前月の契約数 −（前月 × 解約率）＋ 新規。
+- 経費は fixed（毎月の金額）／ratio（売上の%）／per（1つあたりの金額 × 売れた数・契約数・新規契約数・人数）。
 - 粗利 = 売上 − 原価（売上×原価率）。営業利益 = 粗利 − 人件費 − 経費 − 減価償却 − 一括の費用。
 - 人件費 = 人数 × 月給 × (1 + 賞与月数/12) × (1 + 会社負担率)。
 - 投資は買った月に資金が出ていき、利益には耐用年数で割って毎月費用にする。

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { simulate } from './engine'
-import { blankPlan, newCost, newInvestment, newLoan, newRevenue, newStaff, newInjection, normalizePlan } from './defaults'
+import { blankPlan, newCost, newFactor, newInvestment, newLoan, newRevenue, newStaff, newInjection, normalizePlan } from './defaults'
+import { BIZ, confirm, getField, pending, questions, reaction, setBreakdown, setFactor, setField, skip, snapshot, startPlan } from './wizard'
 import { TEMPLATES } from './templates'
 import { applyAdjust, NO_ADJUST } from './adjust'
 import { sensitivity } from './sensitivity'
@@ -250,5 +251,141 @@ describe('表示', () => {
     expect(yen(12340000)).toBe('1,234万円')
     expect(yen(-56000)).toBe('−5.6万円')
     expect(yen(3500)).toBe('3,500円')
+  })
+})
+
+describe('構造（数量の分解・1つあたりの経費・上限）', () => {
+  it('数量 = 席数 × 回転数 × 営業日数', () => {
+    const p = base()
+    p.revenues = [newRevenue(S, 'unit', { price: 1000, quantity: 1, cogsRate: 0, factors: [newFactor('席数', 20, '席'), newFactor('回転数', 2.5, '回'), newFactor('営業日数', 26, '日')] })]
+    const r = simulate(p)
+    expect(r.months[0].streams[0].quantity).toBeCloseTo(1300)
+    expect(r.months[0].revenue).toBeCloseTo(1300000)
+  })
+
+  it('% は100で割り、÷ は割る。数字ごとに伸び率を持つ', () => {
+    const p = base()
+    p.revenues = [newRevenue(S, 'unit', { price: 100, cogsRate: 0, factors: [newFactor('働ける日数', 20, '日', { growth: 10 }), newFactor('埋まる割合', 70, '%'), newFactor('1件の日数', 7, '日', { op: 'div' })] })]
+    const r = simulate(p)
+    expect(r.months[0].streams[0].quantity).toBeCloseTo(2)
+    expect(r.months[12].streams[0].quantity).toBeCloseTo(2.2)
+  })
+
+  it('月額の事業は、新規を分解できる', () => {
+    const p = base()
+    p.revenues = [newRevenue(S, 'subscription', { price: 1000, customers0: 0, churnRate: 0, cogsRate: 0, factors: [newFactor('体験', 10, '人'), newFactor('入会率', 50, '%')] })]
+    const r = simulate(p)
+    expect(r.months[0].streams[0].newCustomers).toBeCloseTo(5)
+    expect(r.months[2].streams[0].customers).toBeCloseTo(15)
+  })
+
+  it('上限を超える分は売上にならない', () => {
+    const p = base()
+    p.revenues = [
+      newRevenue(S, 'unit', { price: 1000, quantity: 100, quantityGrowth: 50, cogsRate: 0, capacity: 120 }),
+      newRevenue(S, 'subscription', { price: 1000, customers0: 0, newCustomers: 10, churnRate: 0, cogsRate: 0, capacity: 25 }),
+    ]
+    const r = simulate(p)
+    expect(r.months[0].streams[0].quantity).toBe(100)
+    expect(r.months[12].streams[0].quantity).toBe(120)
+    expect(r.months[5].streams[1].customers).toBe(25)
+    expect(r.kpis.cappedMonth).toBe(2) // 契約数が3か月目に25で止まる
+  })
+
+  it('1つあたりの経費（売れた数・契約数・新規・人数に比例）', () => {
+    const p = base()
+    p.revenues = [
+      newRevenue(S, 'unit', { price: 1000, quantity: 100, cogsRate: 0 }),
+      newRevenue(S, 'subscription', { price: 1000, customers0: 10, newCustomers: 5, churnRate: 0, cogsRate: 0 }),
+    ]
+    p.staff = [newStaff(S, { count: 3, monthlySalary: 100000, welfareRate: 0 })]
+    p.costs = [
+      newCost(S, 'per', { amount: 600, basis: 'quantity' }),
+      newCost(S, 'per', { amount: 200, basis: 'customers' }),
+      newCost(S, 'per', { amount: 8000, basis: 'newCustomers' }),
+      newCost(S, 'per', { amount: 5000, basis: 'headcount' }),
+    ]
+    const m = simulate(p).months[0]
+    expect(m.costBy).toEqual([60000, 3000, 40000, 15000])
+  })
+
+  it('古い形のJSON（分解なし）もそのまま読める。分解つきは往復しても変わらない', () => {
+    const old = normalizePlan({ revenues: [{ kind: 'unit', price: 100, quantity: 5 }], costs: [{ kind: 'fixed', amount: 10 }] })
+    expect(old.revenues[0].factors).toBeUndefined()
+    const p = base()
+    p.revenues = [newRevenue(S, 'unit', { capacity: 50, factors: [newFactor('a', 2, '個'), newFactor('b', 3, '日', { op: 'div' })] })]
+    p.costs = [newCost(S, 'per', { basis: 'newCustomers' })]
+    const back = normalizePlan(JSON.parse(JSON.stringify(p)))
+    expect(back.revenues[0].factors).toEqual(p.revenues[0].factors)
+    expect(back.revenues[0].capacity).toBe(50)
+    expect(back.costs[0].basis).toBe('newCustomers')
+    expect(decodePlan(encodePlan(p))?.revenues[0].factors?.length).toBe(2)
+  })
+})
+
+describe('質問で作る', () => {
+  it('どの種類も、選んだ時点で計算できて、全部が仮', () => {
+    for (const b of BIZ) {
+      const p = startPlan(b.key, S)
+      const r = simulate(p)
+      expect(Number.isFinite(r.kpis.minCash)).toBe(true)
+      expect(pending(p)).toEqual(questions(p))
+      expect(questions(p).includes('churn')).toBe(b.sub)
+      for (const k of questions(p)) expect(reaction(p, r, k).text.length).toBeGreaterThan(10)
+    }
+  })
+
+  it('答えると仮でなくなり、わからないは目安に戻して仮のまま', () => {
+    let p = startPlan('restaurant', S)
+    p = confirm(setField(p, 'price', 1500), 'price')
+    expect(getField(p, 'price')).toBe(1500)
+    expect(pending(p).includes('price')).toBe(false)
+    p = skip(p, 'price')
+    expect(getField(p, 'price')).toBe(1200)
+    expect(pending(p)[0]).toBe('price')
+  })
+
+  it('値段を変えても、1回あたりの仕入れ（円）は変わらない', () => {
+    let p = startPlan('restaurant', S)
+    p = confirm(setField(p, 'cogsYen', 400), 'cogs')
+    for (const v of [2, 20, 200, 2000]) p = setField(p, 'price', v) // 1文字ずつ打つ途中も通る
+    expect(getField(p, 'cogsYen')).toBe(400)
+    expect(p.revenues[0].cogsRate).toBeCloseTo(20)
+  })
+
+  it('仕入れにまだ答えていないあいだは、値段を変えると割合のほうを保つ', () => {
+    let p = startPlan('restaurant', S)
+    for (const v of [1, 15, 150, 1500]) p = setField(p, 'price', v)
+    expect(p.revenues[0].cogsRate).toBeCloseTo(32)
+    expect(getField(p, 'cogsYen')).toBe(480)
+  })
+
+  it('細かく考える: 分けた数字の掛け算が数量になり、やめると1つの数字に戻る', () => {
+    let p = setBreakdown(startPlan('restaurant', S), true)
+    expect(getField(p, 'volume')).toBeCloseTo(1300)
+    p = setFactor(p, 0, 30)
+    expect(getField(p, 'volume')).toBeCloseTo(1950)
+    p = setBreakdown(p, false)
+    expect(p.revenues[0].factors).toBeUndefined()
+    expect(p.revenues[0].quantity).toBeCloseTo(1950)
+  })
+
+  it('赤字にならない数 = 毎月の固定費 ÷ 1つあたりの残り', () => {
+    let p = startPlan('other', S)
+    p = setField(setField(setField(p, 'price', 1000), 'cogsYen', 400), 'fixed', 120000)
+    p = setField(p, 'staffCount', 0)
+    const s = snapshot(p, simulate(p))
+    expect(s.unitMargin).toBeCloseTo(600)
+    expect(s.breakEven).toBeCloseTo(200)
+    expect(reaction(p, simulate(p), 'fixed').text).toContain('月に200個')
+  })
+
+  it('人を雇わない → 雇う、始めるお金 0 → あり、を行き来できる', () => {
+    let p = startPlan('freelance', S)
+    expect(p.staff.length).toBe(0)
+    p = setField(setField(p, 'staffCount', 1), 'staffSalary', 300000)
+    expect(simulate(p).months[0].staff).toBe(300000)
+    p = setField(p, 'startup', 0)
+    expect(simulate(p).months[0].capex).toBe(0)
   })
 })

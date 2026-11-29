@@ -4,7 +4,7 @@
  */
 import type { Plan } from './types'
 import { addMonths } from './month'
-import { blankPlan, newCost, newInjection, newInvestment, newLoan, newRevenue, newStaff } from './defaults'
+import { blankPlan, newCost, newInjection, newInvestment, newFactor, newLoan, newRevenue, newStaff } from './defaults'
 
 export interface Template {
   key: string
@@ -27,7 +27,10 @@ export const TEMPLATES: Template[] = [
         startMonth: S, businessName: 'カフェ（20席）', description: '駅から徒歩5分の20席のカフェ。昼はランチ、午後はカフェ利用。',
         entity: 'corp', initialCash: 6000000,
         revenues: [
-          newRevenue(S, 'unit', { name: '店内飲食', price: 1100, quantity: 2000, rampMonths: 6, quantityGrowth: 3, cogsRate: 32 }),
+          newRevenue(S, 'unit', {
+            name: '店内飲食', price: 1100, quantity: 2000, rampMonths: 6, cogsRate: 32,
+            factors: [newFactor('席数', 20, '席'), newFactor('1日の回転数', 4, '回', { growth: 3 }), newFactor('月の営業日数', 25, '日')],
+          }),
           newRevenue(S, 'unit', { name: 'テイクアウト', price: 600, quantity: 500, rampMonths: 6, quantityGrowth: 5, cogsRate: 35 }),
         ],
         staff: [

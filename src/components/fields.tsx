@@ -73,6 +73,34 @@ export function NumField(props: {
   )
 }
 
+const parseNum = (s: string) => Number(s.replace(/[,，\s円%％]/g, '').replace(/[０-９．－]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)))
+
+/** 文の中に置く、小さな数字の入力欄（「1,200 円 × 1,300 人」のように式の中で使う） */
+export function InlineNum({ value, onChange, unit, label, decimals = 1, min = 0, max }: { value: number; onChange: (v: number) => void; unit?: string; label: string; decimals?: number; min?: number; max?: number }) {
+  const [text, setText] = useState<string | null>(null)
+  const shown = text ?? fmt(value, decimals)
+  return (
+    <span className="inl">
+      <input
+        className="gd-input gd-input--num inl__input"
+        inputMode="decimal"
+        aria-label={label}
+        value={shown}
+        style={{ width: `calc(${Math.max(3, shown.length)}ch + 30px)` }}
+        onFocus={(e) => { setText(Number.isFinite(value) ? String(Math.round(value * 10 ** decimals) / 10 ** decimals) : ''); requestAnimationFrame(() => e.target.select()) }}
+        onChange={(e) => {
+          setText(e.target.value)
+          const n = parseNum(e.target.value)
+          if (e.target.value.trim() === '') onChange(0)
+          else if (Number.isFinite(n)) onChange(Math.min(max ?? Infinity, Math.max(min, n)))
+        }}
+        onBlur={() => setText(null)}
+      />
+      {unit && <span className="inl__unit">{unit}</span>}
+    </span>
+  )
+}
+
 export function TextField({ label, value, onChange, help, note, placeholder }: { label: string; value: string; onChange: (v: string) => void; help?: ReactNode; note?: ReactNode; placeholder?: string }) {
   const id = useId()
   return (

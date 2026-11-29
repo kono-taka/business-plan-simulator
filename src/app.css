@@ -81,3 +81,53 @@
 
 .season-grid { gap: 10px 8px; }
 .gd-item .gd-readout { margin-top: 12px; }
+
+/* ---- 式の中に置く小さな入力欄 ---- */
+.inl { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.inl__input { height: 36px; padding: 0 10px; font-size: 16px; width: auto; min-width: 0; }
+.inl__unit { font-size: 13.5px; color: var(--gd-ink-muted); }
+
+/* ---- 数字を直す（事業のしくみを式のまま並べる） ---- */
+.st { display: flex; flex-direction: column; gap: var(--gd-space-6); }
+.st-sec__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--gd-rule, var(--gd-line)); }
+.st-sec__title { font-size: 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.st-sec__total b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.st-row { padding: 12px 0; border-bottom: 1px solid var(--gd-grid); }
+.st-row__line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.st-row__name { font-weight: 700; min-width: 8.5em; display: inline-flex; align-items: center; gap: 6px; }
+.st-row__badge { font-weight: 500; }
+.st-row__expr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 8px; flex: 1 1 260px; }
+.st-row__amount { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-row__more { flex: none; }
+.st-row__detail { margin-top: 12px; }
+.st-op { color: var(--gd-ink-muted); font-size: 16px; }
+.st-word { font-size: 14px; color: var(--gd-ink-muted); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.st-word--sub { margin-left: 10px; }
+.st-calc { font-variant-numeric: tabular-nums; }
+.st-factors { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--gd-radius-sm); background: var(--gd-surface); }
+.st-factor { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.st .gd-add-row { margin-top: 12px; }
+.factor-row { display: grid; grid-template-columns: 7.5em minmax(8em, 1.4fr) minmax(6em, 1fr) 6em minmax(6em, 1fr) auto; gap: 8px; align-items: end; margin-top: 8px; }
+.factor-row__del { margin-bottom: 22px; }
+@media (max-width: 720px) {
+  .factor-row { grid-template-columns: 1fr 1fr; padding: 10px 0; border-bottom: 1px solid var(--gd-grid); }
+  .factor-row__del { margin-bottom: 0; justify-self: start; }
+  .st-row__name { min-width: 100%; }
+  .st-word--sub { margin-left: 0; }
+}
+.sec-anchor, .gd-card[id] { scroll-margin-top: 72px; }
+
+/* ---- 質問で作る ---- */
+.wizard { display: flex; flex-direction: column; gap: var(--gd-space-5); }
+.wizard__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wizard__q { display: flex; flex-direction: column; gap: var(--gd-space-4); padding: var(--gd-space-5) 0 var(--gd-space-6); }
+.wizard__title { font-size: clamp(24px, 4.4vw, 32px); font-weight: 800; line-height: 1.35; }
+.wizard__hint { font-size: 16px; }
+.wizard__fields { display: flex; flex-direction: column; gap: 10px; max-width: 520px; }
+.wizard__fields .gd-input { height: 56px; font-size: 22px; }
+.wizard__split { align-self: flex-start; }
+.wizard__eq { font-size: 17px; }
+.wizard__eq b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.wizard__react { font-size: 17px; line-height: 1.75; }
+.wizard__nav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.wizard__verdict { font-weight: 700; font-size: 18px; margin: var(--gd-space-4) 0 var(--gd-space-2); }

@@ -23,6 +23,19 @@ export interface StreamMonth {
   churned: number
   ramp: number
   season: number
+  /** 上限に達して、売上が頭打ちになった月 */
+  capped: boolean
+}
+
+/** 数量の分解（Factor の掛け算）の、k 年目の値 */
+export function factorProduct(factors: { value: number; unit: string; growth: number; op?: 'mul' | 'div' }[], k = 0): number {
+  let v = 1
+  for (const f of factors) {
+    const x = pos(f.value) * growth(f.growth, k) * (f.unit === '%' ? 0.01 : 1)
+    if (f.op === 'div') v = x > 0 ? v / x : 0
+    else v *= x
+  }
+  return v
 }
 
 export interface MonthRow {
@@ -122,6 +135,8 @@ export interface Kpis {
   totalNetProfit: number
   /** 赤字の底（累積当期利益の最小値） */
   maxCumLoss: number
+  /** 上限に達して売上が頭打ちになる最初の月（なければ null） */
+  cappedMonth: number | null
 }
 
 export interface SimResult {
@@ -214,7 +229,9 @@ export function simulate(plan: Plan): SimResult {
 
     const streams: StreamMonth[] = plan.revenues.map((s, si) => {
       const j = m - (ymToIndex(s.start) - start)
-      const z: StreamMonth = { revenue: 0, cogs: 0, price: 0, quantity: 0, customers: 0, newCustomers: 0, churned: 0, ramp: 0, season: 1 }
+      const z: StreamMonth = { revenue: 0, cogs: 0, price: 0, quantity: 0, customers: 0, newCustomers: 0, churned: 0, ramp: 0, season: 1, capped: false }
+      const hasF = !!s.factors && s.factors.length > 0
+      const cap = pos(s.capacity ?? 0)
       if (Number.isNaN(j) || j < 0) return z
       const k = Math.floor(j / 12)
       const season = s.seasonality && s.seasonality.length === 12 ? pos(s.seasonality[cal]) / 100 : 1
@@ -224,13 +241,15 @@ export function simulate(plan: Plan): SimResult {
       z.ramp = ramp
       if (s.kind === 'unit') {
         z.price = pos(s.price) * growth(s.priceGrowth, k)
-        z.quantity = pos(s.quantity) * growth(s.quantityGrowth, k) * season * ramp
+        z.quantity = (hasF ? factorProduct(s.factors!, k) : pos(s.quantity) * growth(s.quantityGrowth, k)) * season * ramp
+        if (cap > 0 && z.quantity > cap) { z.quantity = cap; z.capped = true }
         z.revenue = z.price * z.quantity
       } else if (s.kind === 'subscription') {
         z.price = pos(s.price) * growth(s.priceGrowth, k)
         const prev = j === 0 ? pos(s.customers0) : subsCustomers[si]
         z.churned = j === 0 ? 0 : prev * Math.min(1, pct(s.churnRate))
-        z.newCustomers = pos(s.newCustomers) * growth(s.newCustomersGrowth, k)
+        z.newCustomers = hasF ? factorProduct(s.factors!, k) : pos(s.newCustomers) * growth(s.newCustomersGrowth, k)
+        if (cap > 0 && prev - z.churned + z.newCustomers > cap) { z.newCustomers = Math.max(0, cap - (prev - z.churned)); z.capped = true }
         z.customers = prev - z.churned + z.newCustomers
         subsCustomers[si] = z.customers
         z.quantity = z.customers
@@ -256,12 +275,20 @@ export function simulate(plan: Plan): SimResult {
     })
     const staff = staffBy.reduce((a, b) => a + b, 0)
 
+    // 「1つあたり」の経費が比例する相手
+    const basisOf = (b: string | undefined) => {
+      if (b === 'customers') return streams.reduce((a, s, si) => a + (plan.revenues[si].kind === 'subscription' ? s.customers : 0), 0)
+      if (b === 'newCustomers') return streams.reduce((a, s) => a + s.newCustomers, 0)
+      if (b === 'headcount') return plan.staff.reduce((a, r, ri) => a + (staffBy[ri] > 0 ? pos(r.count) : 0), 0)
+      return streams.reduce((a, s, si) => a + (plan.revenues[si].kind === 'unit' ? s.quantity : 0), 0)
+    }
     const costBy = plan.costs.map((c) => {
       const s0 = ymToIndex(c.start) - start
       const e = endAt(c.end)
       if (Number.isNaN(s0) || m < s0 || m > e) return 0
       if (c.kind === 'ratio') return revenue * pct(c.ratio)
       const k = Math.floor((m - Math.max(0, s0)) / 12)
+      if (c.kind === 'per') return pos(c.amount) * growth(c.growth, k) * basisOf(c.basis)
       return pos(c.amount) * growth(c.growth, k)
     })
     const costs = costBy.reduce((a, b) => a + b, 0)
@@ -331,7 +358,8 @@ export function simulate(plan: Plan): SimResult {
     row.minCash = Math.min(...ms.map((r) => r.cash))
     row.loanBalance = ms[ms.length - 1].loanBalance
     row.endCustomers = plan.revenues.map((s, si) => (s.kind === 'subscription' ? ms[ms.length - 1].streams[si].customers : 0))
-    const ratioCosts = plan.costs.reduce((a, c, ci) => a + (c.kind === 'ratio' ? row.costBy[ci] : 0), 0)
+    // 売上と一緒に増える経費（売上の何%・売れた数や契約数に比例）は変動費として扱う
+    const ratioCosts = plan.costs.reduce((a, c, ci) => a + (c.kind === 'ratio' || (c.kind === 'per' && c.basis !== 'headcount') ? row.costBy[ci] : 0), 0)
     row.variableCosts = row.cogs + ratioCosts
     row.fixedCosts = row.staff + (row.costs - ratioCosts) + row.depreciation + row.oneTimeExpense
     yearRows.push(row)
@@ -378,5 +406,6 @@ function kpisOf(months: MonthRow[], years: YearRow[]): Kpis {
     totalRevenue: years.reduce((a, y) => a + y.revenue, 0),
     totalNetProfit: years.reduce((a, y) => a + y.netProfit, 0),
     maxCumLoss,
+    cappedMonth: months.find((r) => r.streams.some((s) => s.capped))?.i ?? null,
   }
 }

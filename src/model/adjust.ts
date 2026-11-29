@@ -49,6 +49,8 @@ export function applyAdjust(plan: Plan, a: Adjust): Plan {
       price: r.price * f(a.price),
       amount: r.amount * f(a.price),
       quantity: r.quantity * f(a.volume),
+      // 数量を分解しているときは、先頭の数字を動かす（掛け算なので全体が同じ割合で動く）
+      ...(r.factors?.length ? { factors: r.factors.map((x, i) => (i === 0 ? { ...x, value: x.value * f(a.volume) } : x)) } : {}),
       newCustomers: r.newCustomers * f(a.volume),
       customers0: r.customers0 * f(a.volume),
       churnRate: Math.min(100, r.churnRate * f(a.churn)),
