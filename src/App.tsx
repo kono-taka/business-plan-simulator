@@ -24,7 +24,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'plan', label: '計画' },
   { key: 'table', label: '表' },
   { key: 'compare', label: 'くらべる' },
-  { key: 'ai', label: 'AIと作る' },
+  { key: 'ai', label: 'AIに相談' },
 ]
 
 interface State { plans: Plan[]; activeId: string }
@@ -41,6 +41,8 @@ function initial(): { state: State | null; shared: boolean } {
   return { state: saved, shared: false }
 }
 
+const GUIDE_KEY = 'bps.guideOff'
+
 export default function App() {
   const init = useMemo(initial, [])
   const [state, setState] = useState<State | null>(init.state)
@@ -50,6 +52,8 @@ export default function App() {
   const [asking, setAsking] = useState(false)
   /** 新しい計画の作り方を選んでいるところか */
   const [choosing, setChoosing] = useState(false)
+  /** 質問で作っていない計画（以前のデータ・例・共有）を開いた人への案内を閉じたか */
+  const [guideOff, setGuideOff] = useState(() => { try { return localStorage.getItem(GUIDE_KEY) === '1' } catch { return false } })
 
   useEffect(() => { if (state) save(state) }, [state])
 
@@ -63,8 +67,8 @@ export default function App() {
       <Shell>
         <Welcome
           onBiz={(t) => begin(startPlan(t, nextMonth()), true)}
-          onStart={(p) => begin(p, false)}
-          onAi={() => begin(TEMPLATES[TEMPLATES.length - 1].build(nextMonth()), false, 'ai')}
+          onStart={(p) => { setGuideOff(true); begin(p, false) }}
+          onAi={() => { setGuideOff(true); begin(TEMPLATES[TEMPLATES.length - 1].build(nextMonth()), false, 'ai') }}
           onCancel={state ? () => setChoosing(false) : undefined}
         />
       </Shell>
@@ -103,6 +107,15 @@ export default function App() {
           const plans = state.plans.filter((p) => p.id !== plan.id)
           setState({ plans, activeId: plans[0].id })
         }} />
+      {tab === 'plan' && !plan.bizType && !guideOff && (
+        <div className="gd-callout" style={{ marginBottom: 16 }}>
+          <p><strong>はじめての方へ</strong>　いくつかの質問に答えるだけで、自分の事業の計画を作れます（3分ほど。AIは使いません）。いま開いている計画は、下の「数字を直す」でそのまま書き換えられます。</p>
+          <div className="gd-row" style={{ marginTop: 12 }}>
+            <button type="button" className="gd-btn gd-btn--primary gd-btn--sm" onClick={() => { setChoosing(true); top() }}>質問に答えて新しく作る</button>
+            <button type="button" className="gd-btn gd-btn--sm" onClick={() => { setGuideOff(true); try { localStorage.setItem(GUIDE_KEY, '1') } catch { /* 保存できなくても閉じる */ } }}>この計画を使う</button>
+          </div>
+        </div>
+      )}
       <nav className="gd-tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`gd-tab${tab === t.key ? ' is-on' : ''}`} onClick={() => { setTab(t.key); top() }}>{t.label}</button>
@@ -281,7 +294,7 @@ function PlanBar({ plans, active, onSelect, onRename, onDuplicate, onNew, onDele
           <input className="gd-input gd-input--on-page" value={active.name} onChange={(e) => onRename(e.target.value)} aria-label="プランの名前" />
         </label>
         <button type="button" className="gd-btn gd-btn--sm" onClick={onDuplicate}>複製してシナリオを作る</button>
-        <button type="button" className="gd-btn gd-btn--sm" onClick={onNew}>新しく作る</button>
+        <button type="button" className="gd-btn gd-btn--sm" onClick={onNew}>質問で新しく作る</button>
         {plans.length > 1 && (confirmDel
           ? <span className="gd-row"><span className="gd-small">「{active.name}」を削除しますか</span><button type="button" className="gd-btn gd-btn--sm gd-btn--danger" onClick={() => { onDelete(); setConfirmDel(false) }}>削除する</button><button type="button" className="gd-btn gd-btn--sm" onClick={() => setConfirmDel(false)}>やめる</button></span>
           : <button type="button" className="gd-btn gd-btn--sm gd-btn--danger" onClick={() => setConfirmDel(true)}>このプランを削除</button>)}
