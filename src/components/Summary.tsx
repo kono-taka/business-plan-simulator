@@ -1,6 +1,6 @@
 import type { Plan } from '../model/types'
 import type { SimResult } from '../model/engine'
-import { yen, pct } from '../model/format'
+import { yen } from '../model/format'
 import { ymLabel } from '../model/month'
 
 export function monthName(res: SimResult, i: number | null, short = false): string {
@@ -12,25 +12,25 @@ export function monthName(res: SimResult, i: number | null, short = false): stri
 export function verdict(plan: Plan, res: SimResult): { tone: 'good' | 'warn' | 'danger'; title: string; desc: string } {
   const k = res.kpis
   const Y = plan.years
+  const lastMonthly = k.lastOperatingProfit / 12
   if (k.shortMonth != null) {
-    const short = res.months[k.shortMonth]
     return {
       tone: 'danger',
-      title: `${k.shortMonth + 1}か月目に資金が足りなくなりそうです`,
-      desc: `${ymLabel(short.ym)}に資金がマイナスになり、いちばん少ないときで${yen(k.minCash)}。最初にあと${yen(k.fundingGap)}を出資や借入で用意すれば、マイナスにならずに済む計算です（借入なら返済と利息の分も上乗せが必要）。費用や売上の前提を見直す手もあります。`,
+      title: `${k.shortMonth + 1}か月目にお金が足りなくなります`,
+      desc: `いちばん足りないときで${yen(-k.minCash)}の不足です。始める前にあと${yen(k.fundingGap)}を用意するか、支払いを減らす・売上を早く立てることで埋められます。`,
     }
   }
   if (k.profitMonth == null) {
     return {
       tone: 'warn',
       title: `${Y}年のうちに黒字になりません`,
-      desc: `${Y}年目の営業利益は${yen(k.lastOperatingProfit)}。売上を${k.breakEvenRevenue != null ? `年${yen(k.breakEvenRevenue)}` : 'もっと'}まで伸ばすと、トントンになります。`,
+      desc: `${Y}年目は月あたり${yen(-lastMonthly)}の赤字です。${k.breakEvenRevenue != null ? `月の売上が${yen(k.breakEvenRevenue / 12)}あれば、赤字がなくなります。` : '売れるほど赤字が増える形になっています。値段か仕入れを見直してください。'}`,
     }
   }
   return {
     tone: 'good',
-    title: k.profitMonth === 0 ? '最初の月から黒字の見込みです' : `${k.profitMonth + 1}か月目に黒字になりそうです`,
-    desc: `資金がいちばん減るのは${monthName(res, k.minCashMonth)}で、残り${yen(k.minCash)}。${Y}年目の営業利益は${yen(k.lastOperatingProfit)}（利益率${pct(k.lastMargin, 0)}）です。`,
+    title: k.profitMonth === 0 ? '最初の月から黒字です' : `${k.profitMonth + 1}か月目から黒字です`,
+    desc: `お金がいちばん減るのは${monthName(res, k.minCashMonth)}で、そのとき${yen(k.minCash)}残ります。${Y}年目は月あたり${yen(lastMonthly)}の利益です。`,
   }
 }
 
@@ -40,14 +40,12 @@ export function Verdict({ plan, res, compact }: { plan: Plan; res: SimResult; co
   const Y = plan.years
   return (
     <div className={`gd-verdict gd-verdict--${v.tone}`}>
-      <div className="gd-verdict__eyebrow">ひとことで言うと</div>
       <div className="gd-verdict__title" style={compact ? { fontSize: 20 } : undefined}>{v.title}</div>
       {!compact && <p className="gd-verdict__desc">{v.desc}</p>}
       <div className="gd-stats">
         <Stat label="黒字になる月" value={k.profitMonth == null ? `${Y}年以内はなし` : monthName(res, k.profitMonth, true)} sub={k.profitMonth != null ? ymLabel(res.months[k.profitMonth].ym) : undefined} tone={k.profitMonth == null ? 'danger' : undefined} small />
-        <Stat label="いちばん少ない資金" value={yen(k.minCash)} tone={k.minCash < 0 ? 'danger' : undefined} sub={k.fundingGap > 0 ? `あと${yen(k.fundingGap)}必要` : compact ? ymLabel(res.months[k.minCashMonth].ym) : monthName(res, k.minCashMonth)} />
-        <Stat label={`${Y}年目の営業利益`} value={yen(k.lastOperatingProfit)} tone={k.lastOperatingProfit < 0 ? 'danger' : 'good'} sub={`売上 ${yen(k.lastRevenue)}`} />
-        {!compact && <Stat label="累積の赤字が消える月" value={k.cumBreakevenMonth == null ? `${Y}年以内はなし` : k.cumBreakevenMonth === 0 ? '赤字なし' : monthName(res, k.cumBreakevenMonth, true)} small sub={[k.cumBreakevenMonth ? ymLabel(res.months[k.cumBreakevenMonth].ym) : '', k.maxCumLoss < 0 ? `赤字の底 ${yen(k.maxCumLoss)}` : ''].filter(Boolean).join('・') || undefined} />}
+        <Stat label="いちばん少ないお金" value={yen(k.minCash)} tone={k.minCash < 0 ? 'danger' : undefined} sub={k.fundingGap > 0 ? `あと${yen(k.fundingGap)}必要` : ymLabel(res.months[k.minCashMonth].ym)} />
+        <Stat label={`${Y}年目の月の利益`} value={yen(k.lastOperatingProfit / 12)} tone={k.lastOperatingProfit < 0 ? 'danger' : 'good'} sub={`月の売上 ${yen(k.lastRevenue / 12)}`} />
       </div>
     </div>
   )

@@ -59,16 +59,16 @@ export function RevenueProfitChart({ res }: { res: SimResult }) {
             <Tooltip cursor={{ fill: 'var(--gd-surface-2)' }} content={({ active, payload, label }) =>
               active && payload?.length ? <Tip title={String(label)} rows={[
                 { name: '売上', value: Number(payload[0].payload.revenue), color: SERIES[1] },
-                { name: '営業利益', value: Number(payload[0].payload.profit), color: Number(payload[0].payload.profit) < 0 ? 'var(--gd-c-neg)' : 'var(--gd-c-pos)' },
+                { name: '利益', value: Number(payload[0].payload.profit), color: Number(payload[0].payload.profit) < 0 ? 'var(--gd-c-neg)' : 'var(--gd-c-pos)' },
               ]} /> : null} />
             <Bar dataKey="revenue" name="売上" fill={SERIES[1]} radius={[4, 4, 0, 0]} maxBarSize={36} />
-            <Bar dataKey="profit" name="営業利益" radius={[4, 4, 0, 0]} maxBarSize={36}>
+            <Bar dataKey="profit" name="利益" radius={[4, 4, 0, 0]} maxBarSize={36}>
               {data.map((d) => <Cell key={d.label} fill={d.profit < 0 ? 'var(--gd-c-neg)' : 'var(--gd-c-pos)'} />)}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <Legend items={[{ label: '売上', color: SERIES[1] }, { label: '営業利益（黒字）', color: 'var(--gd-c-pos)' }, { label: '営業利益（赤字）', color: 'var(--gd-c-neg)' }]} />
+      <Legend items={[{ label: '売上', color: SERIES[1] }, { label: '利益（黒字）', color: 'var(--gd-c-pos)' }, { label: '利益（赤字）', color: 'var(--gd-c-neg)' }]} />
     </>
   )
 }
@@ -111,10 +111,10 @@ export function CashChart({ res }: { res: SimResult }) {
 export function CostStackChart({ res }: { res: SimResult }) {
   const data = res.years.map((y) => ({ label: y.label, cogs: y.cogs, staff: y.staff, costs: y.costs, dep: y.depreciation + y.oneTimeExpense }))
   const parts = [
-    { key: 'cogs', label: '原価', color: SERIES[0] },
-    { key: 'staff', label: '人件費', color: SERIES[1] },
-    { key: 'costs', label: '経費', color: SERIES[2] },
-    { key: 'dep', label: '償却・一括の費用', color: SERIES[3] },
+    { key: 'cogs', label: '仕入れ・材料', color: SERIES[0] },
+    { key: 'staff', label: '人にかかるお金', color: SERIES[1] },
+    { key: 'costs', label: '毎月の支払い', color: SERIES[2] },
+    { key: 'dep', label: '設備・始めるときのお金', color: SERIES[3] },
   ].filter((p) => data.some((d) => d[p.key as keyof typeof d] as number > 0))
   return (
     <>
@@ -142,11 +142,11 @@ export function ProfitBridge({ res }: { res: SimResult }) {
   const y = res.years[res.years.length - 1]
   const rows = [
     { label: '売上', value: y.revenue, kind: 'total' },
-    { label: '原価', value: -y.cogs },
-    { label: '人件費', value: -y.staff },
-    { label: '経費', value: -y.costs },
-    { label: '償却・一括の費用', value: -(y.depreciation + y.oneTimeExpense) },
-    { label: '営業利益', value: y.operatingProfit, kind: 'total' },
+    { label: '仕入れ・材料', value: -y.cogs },
+    { label: '人にかかるお金', value: -y.staff },
+    { label: '毎月の支払い', value: -y.costs },
+    { label: '設備・始めるときのお金', value: -(y.depreciation + y.oneTimeExpense) },
+    { label: '利益', value: y.operatingProfit, kind: 'total' },
   ].filter((r) => r.kind || Math.abs(r.value) > 0)
   const scale = Math.max(1, y.revenue, Math.abs(y.operatingProfit))
   let run = y.revenue

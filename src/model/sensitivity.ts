@@ -16,13 +16,13 @@ export interface SensRow {
 }
 
 const DRIVERS: { key: keyof Adjust; label: string }[] = [
-  { key: 'price', label: '単価・月額' },
-  { key: 'volume', label: '数量・客数' },
-  { key: 'churn', label: '解約率' },
-  { key: 'cogs', label: '原価率' },
-  { key: 'staff', label: '人件費' },
-  { key: 'fixed', label: '経費' },
-  { key: 'invest', label: '投資額' },
+  { key: 'price', label: '値段' },
+  { key: 'volume', label: '売れる数' },
+  { key: 'churn', label: 'やめる割合' },
+  { key: 'cogs', label: '仕入れ・材料' },
+  { key: 'staff', label: '人にかかるお金' },
+  { key: 'fixed', label: '毎月の支払い' },
+  { key: 'invest', label: '始めるときのお金' },
 ]
 
 export function sensitivity(plan: Plan, step = 10): SensRow[] {

@@ -47,8 +47,8 @@
 .sens__row { border-top: 1px solid var(--gd-grid); padding-top: 6px; }
 
 /* ---- もしも ---- */
-.whatif { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 24px; }
-.whatif__row { display: grid; grid-template-columns: 7.5em 1fr 4.2em; align-items: center; gap: 10px; }
+.whatif { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px 24px; }
+.whatif__row { display: grid; grid-template-columns: 10em 1fr 4.2em; align-items: center; gap: 10px; }
 .whatif__label { font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .whatif__val { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--gd-ink-muted); }
 .whatif__val.is-on { color: var(--gd-accent); font-weight: 800; }
