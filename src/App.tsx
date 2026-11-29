@@ -233,7 +233,7 @@ function Welcome({ onBiz, onStart, onAi, onCancel }: { onBiz: (t: BizType) => vo
       <section className="gd-card">
         <div className="gd-card__head"><h2 className="gd-card__title">どんな事業ですか</h2></div>
         <div className="gd-card__body">
-          <p className="gd-muted gd-small" style={{ marginBottom: 14 }}>いちばん近いものを選んでください。その事業に合った質問をします。</p>
+          <p className="gd-muted gd-small" style={{ marginBottom: 14 }}>いちばん近いものを選んでください。</p>
           <div className="gd-pick">
             {BIZ.map((b) => (
               <button key={b.key} type="button" className="gd-pick__opt" onClick={() => onBiz(b.key)}>
