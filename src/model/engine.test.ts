@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { simulate } from './engine'
 import { blankPlan, newCost, newFactor, newInvestment, newLoan, newRevenue, newStaff, newInjection, normalizePlan } from './defaults'
 import { TEMPLATES } from './templates'
+import { goal } from './goal'
 import { applyAdjust, NO_ADJUST } from './adjust'
 import { sensitivity } from './sensitivity'
 import { encodePlan, decodePlan } from './share'
@@ -319,5 +320,49 @@ describe('構造（数量の分解・1つあたりの経費・上限）', () => 
     expect(back.revenues[0].capacity).toBe(50)
     expect(back.costs[0].basis).toBe('newCustomers')
     expect(decodePlan(encodePlan(p))?.revenues[0].factors?.length).toBe(2)
+  })
+})
+
+describe('逆算（目標から必要な数を出す）', () => {
+  const base = (over: object = {}) => blankPlan({
+    startMonth: S, initialCash: 0, targetProfit: 300000,
+    revenues: [newRevenue(S, 'unit', { id: 'r', price: 1000, quantity: 500, cogsRate: 40, rampMonths: 0 })],
+    costs: [newCost(S, 'fixed', { amount: 120000 })], ...over,
+  })
+
+  it('目標がなければ何も出さない', () => {
+    const p = base({ targetProfit: undefined })
+    expect(goal(p, simulate(p))).toBeNull()
+  })
+
+  it('必要な数 = (残したい額 + 毎月の支払い) ÷ 1つあたりの残り', () => {
+    const p = base()
+    const g = goal(p, simulate(p))!
+    // 1つ売ると 600円残る。30万 + 12万 = 42万 ÷ 600 = 700
+    expect(g.fixed).toBe(120000)
+    expect(g.profit).toBe(500 * 600 - 120000)
+    expect(g.gap).toBe(300000 - 180000)
+    expect(g.streams[0].need).toBeCloseTo(700)
+    expect(g.needRevenue).toBeCloseTo(700000)
+  })
+
+  it('必要な数を入れると、ちょうど目標に届く', () => {
+    const p = base({ costs: [newCost(S, 'fixed', { amount: 120000 }), newCost(S, 'ratio', { ratio: 5 }), newCost(S, 'per', { amount: 50, basis: 'quantity' })] })
+    const need = goal(p, simulate(p))!.streams[0].need!
+    const q = { ...p, revenues: [{ ...p.revenues[0], quantity: need }] }
+    const g = goal(q, simulate(q))!
+    expect(g.gap).toBeCloseTo(0, 4)
+  })
+
+  it('月額の売上は、必要な契約数を出す', () => {
+    const p = base({ revenues: [newRevenue(S, 'subscription', { id: 'r', price: 10000, newCustomers: 5, churnRate: 0, cogsRate: 0 })] })
+    const g = goal(p, simulate(p))!
+    expect(g.streams[0].unit).toBe('customers')
+    expect(g.streams[0].need).toBeCloseTo(42) // (30万 + 12万) ÷ 1万
+  })
+
+  it('売るたびに残りが出ないときは、必要な数を出せない', () => {
+    const p = base({ revenues: [newRevenue(S, 'unit', { id: 'r', price: 1000, quantity: 500, cogsRate: 100 })] })
+    expect(goal(p, simulate(p))!.streams[0].need).toBeNull()
   })
 })

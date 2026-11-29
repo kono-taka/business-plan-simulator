@@ -9,6 +9,7 @@ import { readHashPlan, shareUrl } from './model/share'
 import { toCsv, download } from './model/csv'
 import { planToJson } from './model/ai'
 import { yen } from './model/format'
+import { goal } from './model/goal'
 import { InputView } from './components/InputView'
 import { ResultView } from './components/ResultView'
 import { TableView } from './components/TableView'
@@ -77,6 +78,7 @@ export default function App() {
   const addPlan = (p: Plan) => setState((s) => ({ plans: [...s.plans, p], activeId: p.id }))
   const go = (v: View, t?: ResultTab) => { setView(v); if (t) setRtab(t); top() }
   const m12 = res.months[Math.min(11, res.months.length - 1)]
+  const g = goal(plan, res)
 
   return (
     <Shell actions={<ShareMenu plan={plan} onImport={(p) => { addPlan(p); go('result', 'summary') }} />}>
@@ -105,6 +107,7 @@ export default function App() {
         <div className="gd-reading">
           <div className="in-tools">
             <button type="button" className="gd-btn gd-btn--sm" aria-expanded={examples} onClick={() => setExamples(!examples)}>例を入れてみる</button>
+            <button type="button" className="gd-btn gd-btn--sm" onClick={() => go('result', 'ai')}>AIと作る</button>
             {undo
               ? <span className="gd-row"><span className="gd-small gd-muted">クリアしました</span><button type="button" className="gd-btn gd-btn--sm" onClick={() => { const u = undo; setPlan(() => u); setUndo(null) }}>元に戻す</button></span>
               : !empty && <button type="button" className="gd-btn gd-btn--sm" onClick={() => { setUndo(plan); setPlan((p) => ({ ...emptyPlan(), id: p.id, name: p.name })) }}>入力をすべてクリア</button>}
@@ -132,7 +135,9 @@ export default function App() {
               <div className="gd-dock-space" />
               <div className="gd-dock" role="status">
                 <div className="gd-dock__inner">
-                  <div className="gd-dock__stat"><span>月の利益</span><b className={m12.operatingProfit < 0 ? 'gd-neg' : 'gd-pos'} data-gd-live>{yen(m12.operatingProfit)}</b></div>
+                  {g
+                    ? <div className="gd-dock__stat"><span>目標まで</span><b className={g.gap > 0 ? 'gd-neg' : 'gd-pos'} data-gd-live>{g.gap > 0 ? `あと${yen(g.gap)}` : '達成'}</b></div>
+                    : <div className="gd-dock__stat"><span>月の利益</span><b className={m12.operatingProfit < 0 ? 'gd-neg' : 'gd-pos'} data-gd-live>{yen(m12.operatingProfit)}</b></div>}
                   <div className="gd-dock__stat"><span>いちばん少ないお金</span><b className={res.kpis.minCash < 0 ? 'gd-neg' : undefined} data-gd-live>{yen(res.kpis.minCash)}</b></div>
                   <button type="button" className="gd-btn gd-btn--primary" onClick={() => go('result', 'summary')}>結果を見る</button>
                 </div>
@@ -155,6 +160,12 @@ export default function App() {
             </div>
           ) : rtab === 'summary' ? (
             <ResultView plan={plan} res={res} onApply={(p) => setPlan(() => p)} onSaveAs={(p, name) => addPlan(clonePlan(p, name))}>
+              {g && (
+                <div className={`gd-callout ${g.gap > 0 ? 'gd-callout--warn' : 'gd-callout--good'}`}>
+                  目標は「毎月{yen(g.target)}を残す」。{g.month + 1}か月目の月の利益は{yen(g.profit)}で、{g.gap > 0 ? `あと${yen(g.gap)}足りません。` : '届いています。'}
+                  {g.gap > 0 && g.needRevenue != null && `月の売上が${yen(g.needRevenue)}あれば届きます（いまの見込みは${yen(m12.revenue)}）。`}
+                </div>
+              )}
               {res.kpis.cappedMonth != null && (
                 <div className="gd-callout gd-callout--warn">{res.kpis.cappedMonth + 1}か月目に、こなせる数の上限に達して売上が頭打ちになります。人や設備を増やすか、値段を見直すと、その先も伸ばせます。</div>
               )}

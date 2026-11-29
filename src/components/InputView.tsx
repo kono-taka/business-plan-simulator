@@ -9,6 +9,7 @@ import { factorProduct, type SimResult } from '../model/engine'
 import { ENTITY_DEFAULTS, newCost, newFactor, newInjection, newInvestment, newLoan, newRevenue, newStaff, shiftPlanStart } from '../model/defaults'
 import { addMonths } from '../model/month'
 import { yen } from '../model/format'
+import { goal } from '../model/goal'
 import { Choice, Collapse, Help, Item, MonthField, NumField, SelectField, TextField } from './fields'
 
 type SetPlan = (f: (p: Plan) => Plan) => void
@@ -85,13 +86,6 @@ const START_PRESETS: { label: string; life: number }[] = [
   { label: '保証金・敷金', life: 0 }, { label: 'ホームページ', life: 0 }, { label: '開業の手続き', life: 0 }, { label: '最初の仕入れ', life: 0 },
 ]
 
-export const INPUT_SECTIONS = [
-  { id: 'in-sales', label: '売上' },
-  { id: 'in-costs', label: 'かかるお金' },
-  { id: 'in-money', label: 'お金の用意' },
-  { id: 'in-base', label: '前提' },
-]
-
 export function InputView({ plan, res, set }: { plan: Plan; res: SimResult; set: SetPlan }) {
   const S = plan.startMonth
   const Y = plan.years
@@ -110,10 +104,27 @@ export function InputView({ plan, res, set }: { plan: Plan; res: SimResult; set:
   const startTotal = plan.investments.reduce((a, v) => a + v.amount, 0)
   const raised = plan.loans.reduce((a, l) => a + l.amount, 0) + plan.injections.reduce((a, j) => a + j.amount, 0)
   const before = addMonths(S, -1)
+  const g = goal(plan, res)
+  const cnt = (v: number) => (v < 10 ? Math.ceil(v * 10) / 10 : Math.ceil(v)).toLocaleString('ja-JP')
 
   return (
     <div className="in">
       <p className="in-intro"><b>わかる</b>ところだけ、<br /><b>わかる</b>程度に入れてください。</p>
+
+      <Group id="in-goal" title="目標" sub="毎月いくら残したいか">
+        <Section title="残したいお金" desc="先に決めておくと、いくつ売ればいいかが下に出ます">
+          <div className="gd-grid">
+            <ManField label="毎月、手元に残したい金額" unit="万円/月" value={plan.targetProfit ?? 0} onChange={(v) => set((p) => ({ ...p, targetProfit: v > 0 ? v : undefined }))}
+              help="個人事業なら、自分の生活費に、税金と貯金の分を足した額が目安です。自分の給料を下の「人」に入れる場合は、それとは別に事業に残したい額を入れます。" />
+          </div>
+          {g && g.fixed > 0 && (
+            <div className="gd-readout">
+              残したい <b data-gd-live>{yen(g.target)}</b> ＋ 毎月かならず出ていくお金 <b data-gd-live>{yen(g.fixed)}</b> ＝ 月 <b data-gd-live>{yen(g.target + g.fixed)}</b> を、売上から仕入れを引いた残りでまかなう必要があります。
+              {m12.depreciation > 0 && <span className="gd-small gd-muted">（出ていくお金には、始めるときのお金を使う年数で割った月{yen(m12.depreciation)}を含みます）</span>}
+            </div>
+          )}
+        </Section>
+      </Group>
 
       <Group id="in-sales" title="売上" sub="何を・いくらで・どれくらい売るか">
         <Section title="売るもの">
@@ -121,6 +132,19 @@ export function InputView({ plan, res, set }: { plan: Plan; res: SimResult; set:
             <Item key={r.id} title={r.name} onRemove={() => rv.remove(r.id)}>
               <RevenueBasics r={r} onChange={(x) => rv.update(r.id, x)} />
               {m12.streams[i]?.revenue > 0 && <div className="gd-readout">軌道に乗ると 月 <b data-gd-live>{yen(m12.streams[i].revenue)}</b> の売上</div>}
+              {(() => {
+                const gs = g?.streams.find((x) => x.id === r.id)
+                if (!g || !gs) return null
+                const what = gs.unit === 'quantity' ? '月に' : '契約が'
+                if (gs.need == null) return <div className="gd-callout gd-callout--warn">売るたびに手元に残るお金がないので、いくつ売っても目標に届きません。値段か仕入れを見直しましょう。</div>
+                const short = gs.need - gs.now
+                return (
+                  <div className={`gd-callout ${short > 0.05 ? 'gd-callout--warn' : 'gd-callout--good'}`} aria-live="polite">
+                    目標の月{yen(g.target)}を残すには、{what} <b data-gd-live>{cnt(gs.need)}</b> 必要です{gs.unit === 'quantity' && gs.need >= 30 ? `（1日あたり約${cnt(gs.need / 30)}）` : ''}。
+                    {gs.now > 0 && (short > 0.05 ? <>いまの見込みは {cnt(gs.now)} なので、あと <b data-gd-live>{cnt(short)}</b> 足りません。</> : <>いまの見込みの {cnt(gs.now)} で届いています。</>)}
+                  </div>
+                )
+              })()}
               <Collapse title="くわしく（始まる月・伸び・季節の波・上限・数を分けて考える）">
                 <RevenueFields r={r} res={res} idx={i} mf={mf} onChange={(x) => rv.update(r.id, x)} />
               </Collapse>

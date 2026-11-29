@@ -155,6 +155,7 @@ export function normalizePlan(raw: unknown): Plan {
       return { id: str(r.id, d.id) || d.id, name: str(r.name, d.name), kind: pick(r.kind, ['equity', 'subsidy'] as const, 'equity'), amount: num(r.amount, 0, 0), month: ym(r.month, S) }
     }),
     notes: typeof o.notes === 'string' ? o.notes.slice(0, 4000) : '',
+    ...(typeof o.targetProfit === 'number' && Number.isFinite(o.targetProfit) && o.targetProfit > 0 ? { targetProfit: o.targetProfit } : {}),
     ...(typeof o.bizType === 'string' ? { bizType: o.bizType.slice(0, 20) } : {}),
     ...(Array.isArray(o.tentative) ? { tentative: o.tentative.filter((x): x is string => typeof x === 'string').slice(0, 20) } : {}),
     updatedAt: num(o.updatedAt, Date.now()),

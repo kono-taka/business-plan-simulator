@@ -169,6 +169,8 @@ export interface Plan {
   injections: Injection[]
   /** 前提・メモ */
   notes: string
+  /** 目標: 毎月、手元に残したい額（円。税金を払う前の利益）。逆算に使う。未設定・0は目標なし */
+  targetProfit?: number
   /** 「質問で作る」で選んだ事業の種類（質問の言葉づかいに使う） */
   bizType?: string
   /** まだ目安のまま（仮）の数字。「質問で作る」の質問のキー（price / volume / cogs など） */

@@ -70,6 +70,7 @@ export const SCHEMA_TEXT = `{
     { "name": "シード出資", "kind": "equity", "amount": 30000000, "month": "YYYY-MM" },   // equity=利益にならない
     { "name": "持続化補助金", "kind": "subsidy", "amount": 500000, "month": "YYYY-MM" }   // subsidy=利益になる
   ],
+  "targetProfit": 300000,          // 任意。毎月、手元に残したい額（円・税引前）。ツールがここから必要な売上と数を逆算する
   "notes": "前提・根拠・不確かな点のメモ"
 }`
 
