@@ -12,6 +12,9 @@ export const SERIES = ['var(--gd-c-1)', 'var(--gd-c-2)', 'var(--gd-c-3)', 'var(-
 const axis = { stroke: 'var(--gd-line)', tick: { fill: 'var(--gd-ink-muted)', fontSize: 12 }, tickLine: false }
 const tickMan = (v: number) => (Math.abs(v) >= 1e8 ? `${(v / 1e8).toLocaleString('ja-JP', { maximumFractionDigits: 1 })}億` : `${man(v)}万`)
 
+/** 横軸の目盛り: 最初の月から12か月ごと（「2026年12月」の形で表示。狭い画面では重ならないよう間引く） */
+const yearTicks = (yms: string[]) => yms.filter((ym, i) => ym && i % 12 === 0)
+
 type TipRow = { name: string; value: number; color: string }
 function Tip({ title, rows }: { title: string; rows: TipRow[] }) {
   return (
@@ -56,16 +59,16 @@ export function RevenueProfitChart({ res }: { res: SimResult }) {
             <Tooltip cursor={{ fill: 'var(--gd-surface-2)' }} content={({ active, payload, label }) =>
               active && payload?.length ? <Tip title={String(label)} rows={[
                 { name: '売上', value: Number(payload[0].payload.revenue), color: SERIES[1] },
-                { name: '営業利益', value: Number(payload[0].payload.profit), color: Number(payload[0].payload.profit) < 0 ? 'var(--gd-c-neg)' : 'var(--gd-c-pos)' },
+                { name: '利益', value: Number(payload[0].payload.profit), color: Number(payload[0].payload.profit) < 0 ? 'var(--gd-c-neg)' : 'var(--gd-c-pos)' },
               ]} /> : null} />
             <Bar dataKey="revenue" name="売上" fill={SERIES[1]} radius={[4, 4, 0, 0]} maxBarSize={36} />
-            <Bar dataKey="profit" name="営業利益" radius={[4, 4, 0, 0]} maxBarSize={36}>
+            <Bar dataKey="profit" name="利益" radius={[4, 4, 0, 0]} maxBarSize={36}>
               {data.map((d) => <Cell key={d.label} fill={d.profit < 0 ? 'var(--gd-c-neg)' : 'var(--gd-c-pos)'} />)}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <Legend items={[{ label: '売上', color: SERIES[1] }, { label: '営業利益（黒字）', color: 'var(--gd-c-pos)' }, { label: '営業利益（赤字）', color: 'var(--gd-c-neg)' }]} />
+      <Legend items={[{ label: '売上', color: SERIES[1] }, { label: '利益（黒字）', color: 'var(--gd-c-pos)' }, { label: '利益（赤字）', color: 'var(--gd-c-neg)' }]} />
     </>
   )
 }
@@ -82,21 +85,21 @@ export function CashChart({ res }: { res: SimResult }) {
         <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="cashFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset={0} stopColor="var(--gd-c-2)" stopOpacity={0.22} />
-              <stop offset={zeroAt} stopColor="var(--gd-c-2)" stopOpacity={0.06} />
+              <stop offset={0} stopColor="var(--gd-c-1)" stopOpacity={0.22} />
+              <stop offset={zeroAt} stopColor="var(--gd-c-1)" stopOpacity={0.06} />
               <stop offset={zeroAt} stopColor="var(--gd-c-neg)" stopOpacity={0.12} />
               <stop offset={1} stopColor="var(--gd-c-neg)" stopOpacity={0.3} />
             </linearGradient>
             <linearGradient id="cashStroke" x1="0" y1="0" x2="0" y2="1">
-              <stop offset={zeroAt} stopColor="var(--gd-c-2)" />
+              <stop offset={zeroAt} stopColor="var(--gd-c-1)" />
               <stop offset={zeroAt} stopColor="var(--gd-c-neg)" />
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="var(--gd-grid)" />
-          <XAxis dataKey="ym" {...axis} interval={11} tickFormatter={(v: string) => `${v.slice(2, 4)}/${Number(v.slice(5))}`} />
+          <XAxis dataKey="ym" {...axis} ticks={yearTicks(data.map((d) => d.ym))} interval="preserveStart" minTickGap={12} tickFormatter={ymLabel} />
           <YAxis tickFormatter={tickMan} width={64} {...axis} axisLine={false} />
           <ReferenceLine y={0} stroke="var(--gd-danger)" strokeDasharray="4 4" />
-          <Tooltip content={({ active, payload }) => active && payload?.length ? <Tip title={ymLabel(String(payload[0].payload.ym))} rows={[{ name: '資金', value: Number(payload[0].payload.cash), color: Number(payload[0].payload.cash) < 0 ? 'var(--gd-c-neg)' : SERIES[1] }]} /> : null} />
+          <Tooltip content={({ active, payload }) => active && payload?.length ? <Tip title={ymLabel(String(payload[0].payload.ym))} rows={[{ name: '資金', value: Number(payload[0].payload.cash), color: Number(payload[0].payload.cash) < 0 ? 'var(--gd-c-neg)' : 'var(--gd-c-1)' }]} /> : null} />
           <Area type="monotone" dataKey="cash" stroke="url(#cashStroke)" strokeWidth={2} fill="url(#cashFill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
@@ -108,10 +111,10 @@ export function CashChart({ res }: { res: SimResult }) {
 export function CostStackChart({ res }: { res: SimResult }) {
   const data = res.years.map((y) => ({ label: y.label, cogs: y.cogs, staff: y.staff, costs: y.costs, dep: y.depreciation + y.oneTimeExpense }))
   const parts = [
-    { key: 'cogs', label: '原価', color: SERIES[0] },
-    { key: 'staff', label: '人件費', color: SERIES[1] },
-    { key: 'costs', label: '経費', color: SERIES[2] },
-    { key: 'dep', label: '償却・一括の費用', color: SERIES[3] },
+    { key: 'cogs', label: '仕入れ・材料', color: SERIES[0] },
+    { key: 'staff', label: '人にかかるお金', color: SERIES[1] },
+    { key: 'costs', label: '毎月の支払い', color: SERIES[2] },
+    { key: 'dep', label: '設備・始めるときのお金', color: SERIES[3] },
   ].filter((p) => data.some((d) => d[p.key as keyof typeof d] as number > 0))
   return (
     <>
@@ -139,11 +142,11 @@ export function ProfitBridge({ res }: { res: SimResult }) {
   const y = res.years[res.years.length - 1]
   const rows = [
     { label: '売上', value: y.revenue, kind: 'total' },
-    { label: '原価', value: -y.cogs },
-    { label: '人件費', value: -y.staff },
-    { label: '経費', value: -y.costs },
-    { label: '償却・一括の費用', value: -(y.depreciation + y.oneTimeExpense) },
-    { label: '営業利益', value: y.operatingProfit, kind: 'total' },
+    { label: '仕入れ・材料', value: -y.cogs },
+    { label: '人にかかるお金', value: -y.staff },
+    { label: '毎月の支払い', value: -y.costs },
+    { label: '設備・始めるときのお金', value: -(y.depreciation + y.oneTimeExpense) },
+    { label: '利益', value: y.operatingProfit, kind: 'total' },
   ].filter((r) => r.kind || Math.abs(r.value) > 0)
   const scale = Math.max(1, y.revenue, Math.abs(y.operatingProfit))
   let run = y.revenue
@@ -215,7 +218,7 @@ export function CompareCashChart({ series }: { series: { name: string; color: st
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--gd-grid)" />
-          <XAxis dataKey="ym" {...axis} interval={11} tickFormatter={(v: string) => (v ? `${v.slice(2, 4)}/${Number(v.slice(5))}` : '')} />
+          <XAxis dataKey="ym" {...axis} ticks={yearTicks(data.map((d) => String(d.ym)))} interval="preserveStart" minTickGap={12} tickFormatter={(v: string) => (v ? ymLabel(v) : '')} />
           <YAxis tickFormatter={tickMan} width={64} {...axis} axisLine={false} />
           <ReferenceLine y={0} stroke="var(--gd-danger)" strokeDasharray="4 4" />
           <Tooltip content={({ active, payload }) => active && payload?.length ? <Tip title={ymLabel(String(payload[0].payload.ym))} rows={series.map((s, si) => ({ name: s.name, value: Number(payload[0].payload[`s${si}`]), color: s.color })).filter((r) => Number.isFinite(r.value))} /> : null} />

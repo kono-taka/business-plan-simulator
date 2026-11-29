@@ -9,6 +9,22 @@ export type Ym = string
 /** 売上の形 */
 export type RevenueKind = 'unit' | 'subscription' | 'fixed'
 
+/**
+ * 数量を「名前のついた数字の掛け算」に分けたときの、1つの数字。
+ * 例: 客数 = 席数(20席) × 1日の回転数(2.5回) × 営業日数(26日)
+ */
+export interface Factor {
+  id: string
+  name: string
+  value: number
+  /** 単位（席・回・日 など）。"%" のときは 100 で割って掛ける（60% → ×0.6） */
+  unit: string
+  /** この数字の伸び（%/年） */
+  growth: number
+  /** 掛けるか割るか。未設定は掛ける。例: 広告費 ÷ 1人を集める費用 */
+  op?: 'mul' | 'div'
+}
+
 export interface RevenueStream {
   id: string
   name: string
@@ -41,6 +57,13 @@ export interface RevenueStream {
   cogsRate: number
   /** 季節の波（1月〜12月、100 = ふつう）。unit の数量・fixed の金額にかける。未設定は波なし */
   seasonality?: number[]
+  /**
+   * 数量の分解。あれば、unit は quantity の代わり、subscription は newCustomers の代わりに、この掛け算の結果を使う。
+   * このとき quantityGrowth / newCustomersGrowth は使わず、各 Factor の growth を使う。
+   */
+  factors?: Factor[]
+  /** 1か月にこなせる上限（unit: 数量、subscription: 契約数）。0・未設定は上限なし。超える分は売上にならない */
+  capacity?: number
 }
 
 export interface StaffRole {
@@ -60,18 +83,22 @@ export interface StaffRole {
   end?: Ym
 }
 
-export type CostKind = 'fixed' | 'ratio'
+export type CostKind = 'fixed' | 'ratio' | 'per'
+/** per のとき、何に比例するか: 売れた数 / 契約数 / 新規の契約数 / 雇っている人数 */
+export type CostBasis = 'quantity' | 'customers' | 'newCustomers' | 'headcount'
 
 export interface CostItem {
   id: string
   name: string
   kind: CostKind
-  /** fixed: 毎月の金額 */
+  /** fixed: 毎月の金額 / per: 1つ（1件・1人）あたりの金額 */
   amount: number
-  /** fixed: 金額の伸び（%/年） */
+  /** fixed・per: 金額の伸び（%/年） */
   growth: number
   /** ratio: 売上に対する割合（%）。広告費・決済手数料・ロイヤリティなど */
   ratio: number
+  /** per: 何に比例するか。送料（売れた数）・獲得費用（新規の契約数）・備品（人数）など */
+  basis?: CostBasis
   start: Ym
   end?: Ym
 }
@@ -142,5 +169,11 @@ export interface Plan {
   injections: Injection[]
   /** 前提・メモ */
   notes: string
+  /** 目標: 毎月、手元に残したい額（円。税金を払う前の利益）。逆算に使う。未設定・0は目標なし */
+  targetProfit?: number
+  /** 「質問で作る」で選んだ事業の種類（質問の言葉づかいに使う） */
+  bizType?: string
+  /** まだ目安のまま（仮）の数字。「質問で作る」の質問のキー（price / volume / cogs など） */
+  tentative?: string[]
   updatedAt: number
 }

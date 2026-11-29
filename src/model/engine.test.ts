@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { simulate } from './engine'
-import { blankPlan, newCost, newInvestment, newLoan, newRevenue, newStaff, newInjection, normalizePlan } from './defaults'
+import { blankPlan, newCost, newFactor, newInvestment, newLoan, newRevenue, newStaff, newInjection, normalizePlan } from './defaults'
 import { TEMPLATES } from './templates'
+import { goal } from './goal'
 import { applyAdjust, NO_ADJUST } from './adjust'
 import { sensitivity } from './sensitivity'
 import { encodePlan, decodePlan } from './share'
@@ -167,6 +168,21 @@ describe('KPI', () => {
     expect(r.kpis.profitMonth).toBe(6) // 7か月目に70,000 > 60,000
     expect(r.kpis.shortMonth).not.toBeNull()
     expect(r.kpis.breakEvenRevenue).toBeCloseTo(720000)
+    expect(r.kpis.fundingGap).toBeGreaterThanOrEqual(-r.kpis.minCash)
+    expect(r.kpis.fundingGap % 100000).toBe(0)
+  })
+
+  it('足りない額を最初の資金に足すと、マイナスにならない', () => {
+    const p = base()
+    p.initialCash = 100000
+    p.revenues = [newRevenue(S, 'unit', { price: 1000, quantity: 100, quantityGrowth: 0, rampMonths: 10, cogsRate: 0 })]
+    p.costs = [newCost(S, 'fixed', { amount: 60000 })]
+    const gap = simulate(p).kpis.fundingGap
+    expect(gap).toBeGreaterThan(0)
+    p.initialCash += gap
+    const r = simulate(p)
+    expect(r.kpis.shortMonth).toBeNull()
+    expect(r.kpis.fundingGap).toBe(0)
   })
 })
 
@@ -235,5 +251,118 @@ describe('表示', () => {
     expect(yen(12340000)).toBe('1,234万円')
     expect(yen(-56000)).toBe('−5.6万円')
     expect(yen(3500)).toBe('3,500円')
+  })
+})
+
+describe('構造（数量の分解・1つあたりの経費・上限）', () => {
+  it('数量 = 席数 × 回転数 × 営業日数', () => {
+    const p = base()
+    p.revenues = [newRevenue(S, 'unit', { price: 1000, quantity: 1, cogsRate: 0, factors: [newFactor('席数', 20, '席'), newFactor('回転数', 2.5, '回'), newFactor('営業日数', 26, '日')] })]
+    const r = simulate(p)
+    expect(r.months[0].streams[0].quantity).toBeCloseTo(1300)
+    expect(r.months[0].revenue).toBeCloseTo(1300000)
+  })
+
+  it('% は100で割り、÷ は割る。数字ごとに伸び率を持つ', () => {
+    const p = base()
+    p.revenues = [newRevenue(S, 'unit', { price: 100, cogsRate: 0, factors: [newFactor('働ける日数', 20, '日', { growth: 10 }), newFactor('埋まる割合', 70, '%'), newFactor('1件の日数', 7, '日', { op: 'div' })] })]
+    const r = simulate(p)
+    expect(r.months[0].streams[0].quantity).toBeCloseTo(2)
+    expect(r.months[12].streams[0].quantity).toBeCloseTo(2.2)
+  })
+
+  it('月額の事業は、新規を分解できる', () => {
+    const p = base()
+    p.revenues = [newRevenue(S, 'subscription', { price: 1000, customers0: 0, churnRate: 0, cogsRate: 0, factors: [newFactor('体験', 10, '人'), newFactor('入会率', 50, '%')] })]
+    const r = simulate(p)
+    expect(r.months[0].streams[0].newCustomers).toBeCloseTo(5)
+    expect(r.months[2].streams[0].customers).toBeCloseTo(15)
+  })
+
+  it('上限を超える分は売上にならない', () => {
+    const p = base()
+    p.revenues = [
+      newRevenue(S, 'unit', { price: 1000, quantity: 100, quantityGrowth: 50, cogsRate: 0, capacity: 120 }),
+      newRevenue(S, 'subscription', { price: 1000, customers0: 0, newCustomers: 10, churnRate: 0, cogsRate: 0, capacity: 25 }),
+    ]
+    const r = simulate(p)
+    expect(r.months[0].streams[0].quantity).toBe(100)
+    expect(r.months[12].streams[0].quantity).toBe(120)
+    expect(r.months[5].streams[1].customers).toBe(25)
+    expect(r.kpis.cappedMonth).toBe(2) // 契約数が3か月目に25で止まる
+  })
+
+  it('1つあたりの経費（売れた数・契約数・新規・人数に比例）', () => {
+    const p = base()
+    p.revenues = [
+      newRevenue(S, 'unit', { price: 1000, quantity: 100, cogsRate: 0 }),
+      newRevenue(S, 'subscription', { price: 1000, customers0: 10, newCustomers: 5, churnRate: 0, cogsRate: 0 }),
+    ]
+    p.staff = [newStaff(S, { count: 3, monthlySalary: 100000, welfareRate: 0 })]
+    p.costs = [
+      newCost(S, 'per', { amount: 600, basis: 'quantity' }),
+      newCost(S, 'per', { amount: 200, basis: 'customers' }),
+      newCost(S, 'per', { amount: 8000, basis: 'newCustomers' }),
+      newCost(S, 'per', { amount: 5000, basis: 'headcount' }),
+    ]
+    const m = simulate(p).months[0]
+    expect(m.costBy).toEqual([60000, 3000, 40000, 15000])
+  })
+
+  it('古い形のJSON（分解なし）もそのまま読める。分解つきは往復しても変わらない', () => {
+    const old = normalizePlan({ revenues: [{ kind: 'unit', price: 100, quantity: 5 }], costs: [{ kind: 'fixed', amount: 10 }] })
+    expect(old.revenues[0].factors).toBeUndefined()
+    const p = base()
+    p.revenues = [newRevenue(S, 'unit', { capacity: 50, factors: [newFactor('a', 2, '個'), newFactor('b', 3, '日', { op: 'div' })] })]
+    p.costs = [newCost(S, 'per', { basis: 'newCustomers' })]
+    const back = normalizePlan(JSON.parse(JSON.stringify(p)))
+    expect(back.revenues[0].factors).toEqual(p.revenues[0].factors)
+    expect(back.revenues[0].capacity).toBe(50)
+    expect(back.costs[0].basis).toBe('newCustomers')
+    expect(decodePlan(encodePlan(p))?.revenues[0].factors?.length).toBe(2)
+  })
+})
+
+describe('逆算（目標から必要な数を出す）', () => {
+  const base = (over: object = {}) => blankPlan({
+    startMonth: S, initialCash: 0, targetProfit: 300000,
+    revenues: [newRevenue(S, 'unit', { id: 'r', price: 1000, quantity: 500, cogsRate: 40, rampMonths: 0 })],
+    costs: [newCost(S, 'fixed', { amount: 120000 })], ...over,
+  })
+
+  it('目標がなければ何も出さない', () => {
+    const p = base({ targetProfit: undefined })
+    expect(goal(p, simulate(p))).toBeNull()
+  })
+
+  it('必要な数 = (残したい額 + 毎月の支払い) ÷ 1つあたりの残り', () => {
+    const p = base()
+    const g = goal(p, simulate(p))!
+    // 1つ売ると 600円残る。30万 + 12万 = 42万 ÷ 600 = 700
+    expect(g.fixed).toBe(120000)
+    expect(g.profit).toBe(500 * 600 - 120000)
+    expect(g.gap).toBe(300000 - 180000)
+    expect(g.streams[0].need).toBeCloseTo(700)
+    expect(g.needRevenue).toBeCloseTo(700000)
+  })
+
+  it('必要な数を入れると、ちょうど目標に届く', () => {
+    const p = base({ costs: [newCost(S, 'fixed', { amount: 120000 }), newCost(S, 'ratio', { ratio: 5 }), newCost(S, 'per', { amount: 50, basis: 'quantity' })] })
+    const need = goal(p, simulate(p))!.streams[0].need!
+    const q = { ...p, revenues: [{ ...p.revenues[0], quantity: need }] }
+    const g = goal(q, simulate(q))!
+    expect(g.gap).toBeCloseTo(0, 4)
+  })
+
+  it('月額の売上は、必要な契約数を出す', () => {
+    const p = base({ revenues: [newRevenue(S, 'subscription', { id: 'r', price: 10000, newCustomers: 5, churnRate: 0, cogsRate: 0 })] })
+    const g = goal(p, simulate(p))!
+    expect(g.streams[0].unit).toBe('customers')
+    expect(g.streams[0].need).toBeCloseTo(42) // (30万 + 12万) ÷ 1万
+  })
+
+  it('売るたびに残りが出ないときは、必要な数を出せない', () => {
+    const p = base({ revenues: [newRevenue(S, 'unit', { id: 'r', price: 1000, quantity: 500, cogsRate: 100 })] })
+    expect(goal(p, simulate(p))!.streams[0].need).toBeNull()
   })
 })

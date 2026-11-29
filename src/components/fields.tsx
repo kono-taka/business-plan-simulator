@@ -2,7 +2,7 @@
  * 入力の部品。見た目はすべて共通デザインシステム（gd-*）のクラスで作る。
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { addMonths, ymLabel, ymToIndex } from '../model/month'
+import { indexToYm, ymToIndex } from '../model/month'
 
 export function Help({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -43,8 +43,11 @@ export function NumField(props: {
   decimals?: number
   min?: number
   max?: number
+  /** まだ答えていない欄。数字を入れず、空で見せる */
+  blank?: boolean
+  placeholder?: string
 }) {
-  const { label, value, onChange, unit, help, note, decimals = 1, min = 0, max } = props
+  const { label, value, onChange, unit, help, note, decimals = 1, min = 0, max, blank = false, placeholder } = props
   const [text, setText] = useState<string | null>(null)
   const id = useId()
   const commit = (s: string) => {
@@ -60,9 +63,10 @@ export function NumField(props: {
           id={id}
           className="gd-input gd-input--num"
           inputMode="decimal"
-          value={text ?? fmt(value, decimals)}
-          onFocus={(e) => { setText(Number.isFinite(value) ? String(Math.round(value * 10 ** decimals) / 10 ** decimals) : ''); requestAnimationFrame(() => e.target.select()) }}
-          onChange={(e) => { setText(e.target.value); commit(e.target.value) }}
+          value={text ?? (blank ? '' : fmt(value, decimals))}
+          placeholder={placeholder}
+          onFocus={(e) => { setText(blank ? '' : Number.isFinite(value) ? String(Math.round(value * 10 ** decimals) / 10 ** decimals) : ''); if (!blank) requestAnimationFrame(() => e.target.select()) }}
+          onChange={(e) => { setText(e.target.value); if (!blank || e.target.value.trim() !== '') commit(e.target.value) }}
           onBlur={() => setText(null)}
           style={unit ? { paddingRight: `${Math.max(36, unit.length * 14 + 22)}px` } : undefined}
         />
@@ -70,6 +74,34 @@ export function NumField(props: {
       </span>
       <span className="gd-field__note">{note}</span>
     </div>
+  )
+}
+
+const parseNum = (s: string) => Number(s.replace(/[,，\s円%％]/g, '').replace(/[０-９．－]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)))
+
+/** 文の中に置く、小さな数字の入力欄（「1,200 円 × 1,300 人」のように式の中で使う） */
+export function InlineNum({ value, onChange, unit, label, decimals = 1, min = 0, max }: { value: number; onChange: (v: number) => void; unit?: string; label: string; decimals?: number; min?: number; max?: number }) {
+  const [text, setText] = useState<string | null>(null)
+  const shown = text ?? fmt(value, decimals)
+  return (
+    <span className="inl">
+      <input
+        className="gd-input gd-input--num inl__input"
+        inputMode="decimal"
+        aria-label={label}
+        value={shown}
+        style={{ width: `calc(${Math.max(3, shown.length)}ch + 30px)` }}
+        onFocus={(e) => { setText(Number.isFinite(value) ? String(Math.round(value * 10 ** decimals) / 10 ** decimals) : ''); requestAnimationFrame(() => e.target.select()) }}
+        onChange={(e) => {
+          setText(e.target.value)
+          const n = parseNum(e.target.value)
+          if (e.target.value.trim() === '') onChange(0)
+          else if (Number.isFinite(n)) onChange(Math.min(max ?? Infinity, Math.max(min, n)))
+        }}
+        onBlur={() => setText(null)}
+      />
+      {unit && <span className="inl__unit">{unit}</span>}
+    </span>
   )
 }
 
@@ -100,23 +132,43 @@ export function SelectField<T extends string | number>({ label, value, options, 
   )
 }
 
-/** 月を選ぶ。計画の1年前から終わりまで */
+/** 月を選ぶ。年・月の2つのプルダウン（gd-ym）。年は計画の1年前から終わりまで */
 export function MonthField({ label, value, onChange, planStart, years, emptyLabel, help, note }: {
   label: string; value: string | undefined; onChange: (v: string | undefined) => void; planStart: string; years: number; emptyLabel?: string; help?: ReactNode; note?: ReactNode
 }) {
+  const id = useId()
   const s = ymToIndex(planStart)
-  const opts: { value: string; label: string }[] = []
-  if (emptyLabel) opts.push({ value: '', label: emptyLabel })
-  for (let k = -12; k < years * 12; k++) {
-    const ym = addMonths(planStart, k)
-    opts.push({ value: ym, label: k < 0 ? `${ymLabel(ym)}（開始前）` : ymLabel(ym) })
-  }
   const v = value ?? ''
-  if (v && !opts.some((o) => o.value === v)) {
-    const vi = ymToIndex(v)
-    opts.splice(vi < s ? (emptyLabel ? 1 : 0) : opts.length, 0, { value: v, label: ymLabel(v) })
+  const vi = v ? ymToIndex(v) : NaN
+  const first = Math.floor((s - 12) / 12)
+  const last = Math.floor((s + years * 12 - 1) / 12)
+  const ys: number[] = []
+  for (let y = Math.min(first, Number.isNaN(vi) ? first : Math.floor(vi / 12)); y <= Math.max(last, Number.isNaN(vi) ? last : Math.floor(vi / 12)); y++) ys.push(y)
+  const y = Number.isNaN(vi) ? '' : String(Math.floor(vi / 12))
+  const m = Number.isNaN(vi) ? '' : String((vi % 12) + 1)
+  const pick = (yy: string, mm: string) => {
+    if (!yy) return onChange(undefined)
+    onChange(indexToYm(Number(yy) * 12 + Number(mm || ((s % 12) + 1)) - 1))
   }
-  return <SelectField label={label} value={v} options={opts} onChange={(x) => onChange(x || undefined)} help={help} note={note} />
+  const before = !Number.isNaN(vi) && vi < s
+  return (
+    <div className="gd-field gd-field--wide">
+      <label htmlFor={id}><Label label={label} help={help} /></label>
+      <div className="gd-ym">
+        <select id={id} className="gd-select" aria-label={`${label}（年）`} value={y} onChange={(e) => pick(e.target.value, m)}>
+          {emptyLabel && <option value="">{emptyLabel}</option>}
+          {ys.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+        <span className="gd-ym__unit">年</span>
+        <select className="gd-select" aria-label={`${label}（月）`} value={m} disabled={!y} onChange={(e) => pick(y, e.target.value)}>
+          {!y && <option value="">—</option>}
+          {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+        </select>
+        <span className="gd-ym__unit">月</span>
+      </div>
+      <span className="gd-field__note">{before ? '計画の開始前' : note}</span>
+    </div>
+  )
 }
 
 export function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; desc?: string }[]; onChange: (v: T) => void; label?: string }) {

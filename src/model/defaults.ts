@@ -1,4 +1,4 @@
-import type { CostItem, Injection, Investment, Loan, Plan, RevenueStream, StaffRole, Entity } from './types'
+import type { CostItem, Factor, Injection, Investment, Loan, Plan, RevenueStream, StaffRole, Entity } from './types'
 import { isYm, nextMonth, ymToIndex } from './month'
 
 let seq = 0
@@ -16,12 +16,16 @@ export function newRevenue(start: string, kind: RevenueStream['kind'] = 'unit', 
   }
 }
 
+export function newFactor(name: string, value: number, unit: string, p: Partial<Factor> = {}): Factor {
+  return { id: uid('f'), name, value, unit, growth: 0, ...p }
+}
+
 export function newStaff(start: string, p: Partial<StaffRole> = {}, entity: Entity = 'corp'): StaffRole {
   return { id: uid('s'), name: 'スタッフ', count: 1, monthlySalary: 250000, raise: 0, bonusMonths: 0, welfareRate: entity === 'corp' ? 15 : 0, start, ...p }
 }
 
 export function newCost(start: string, kind: CostItem['kind'] = 'fixed', p: Partial<CostItem> = {}): CostItem {
-  return { id: uid('c'), name: kind === 'ratio' ? '広告費' : '家賃', kind, amount: 100000, growth: 0, ratio: 5, start, ...p }
+  return { id: uid('c'), name: kind === 'ratio' ? '広告費' : kind === 'per' ? '送料' : '家賃', kind, amount: kind === 'per' ? 500 : 100000, growth: 0, ratio: 5, ...(kind === 'per' ? { basis: 'quantity' as const } : {}), start, ...p }
 }
 
 export function newInvestment(month: string, p: Partial<Investment> = {}): Investment {
@@ -99,6 +103,11 @@ export function normalizePlan(raw: unknown): Plan {
       const kind = pick(r.kind, ['unit', 'subscription', 'fixed'] as const, 'unit')
       const d = newRevenue(S, kind)
       const season = Array.isArray(r.seasonality) && r.seasonality.length === 12 ? r.seasonality.map((x) => num(x, 100, 0, 1000)) : undefined
+      const factors: Factor[] = kind === 'fixed' ? [] : arr(r.factors).slice(0, 8).map((f) => {
+        const fd = newFactor('数字', 1, '')
+        return { id: str(f.id, fd.id) || fd.id, name: str(f.name, fd.name), value: num(f.value, 1, 0), unit: str(f.unit, '').slice(0, 12), growth: num(f.growth, 0, -100, 10000), ...(f.op === 'div' ? { op: 'div' as const } : {}) }
+      })
+      const capacity = num(r.capacity, 0, 0)
       return {
         id: str(r.id, d.id) || d.id, name: str(r.name, d.name), kind, start: ym(r.start, S),
         price: num(r.price, kind === 'unit' || kind === 'subscription' ? d.price : 0, 0),
@@ -108,6 +117,7 @@ export function normalizePlan(raw: unknown): Plan {
         newCustomersGrowth: num(r.newCustomersGrowth, 0, -100, 10000), churnRate: num(r.churnRate, d.churnRate, 0, 100),
         amount: num(r.amount, d.amount, 0), amountGrowth: num(r.amountGrowth, 0, -100, 1000),
         cogsRate: num(r.cogsRate, d.cogsRate, 0, 100), ...(season ? { seasonality: season } : {}),
+        ...(factors.length ? { factors } : {}), ...(capacity > 0 ? { capacity } : {}),
       }
     }),
     staff: arr(o.staff).map((r) => {
@@ -120,10 +130,11 @@ export function normalizePlan(raw: unknown): Plan {
       }
     }),
     costs: arr(o.costs).map((r) => {
-      const kind = pick(r.kind, ['fixed', 'ratio'] as const, 'fixed')
+      const kind = pick(r.kind, ['fixed', 'ratio', 'per'] as const, 'fixed')
       const d = newCost(S, kind)
       return {
-        id: str(r.id, d.id) || d.id, name: str(r.name, d.name), kind, amount: num(r.amount, kind === 'fixed' ? d.amount : 0, 0),
+        id: str(r.id, d.id) || d.id, name: str(r.name, d.name), kind, amount: num(r.amount, kind !== 'ratio' ? d.amount : 0, 0),
+        ...(kind === 'per' ? { basis: pick(r.basis, ['quantity', 'customers', 'newCustomers', 'headcount'] as const, 'quantity') } : {}),
         growth: num(r.growth, 0, -100, 1000), ratio: num(r.ratio, kind === 'ratio' ? d.ratio : 0, 0, 100),
         start: ym(r.start, S), end: optYm(r.end),
       }
@@ -144,6 +155,9 @@ export function normalizePlan(raw: unknown): Plan {
       return { id: str(r.id, d.id) || d.id, name: str(r.name, d.name), kind: pick(r.kind, ['equity', 'subsidy'] as const, 'equity'), amount: num(r.amount, 0, 0), month: ym(r.month, S) }
     }),
     notes: typeof o.notes === 'string' ? o.notes.slice(0, 4000) : '',
+    ...(typeof o.targetProfit === 'number' && Number.isFinite(o.targetProfit) && o.targetProfit > 0 ? { targetProfit: o.targetProfit } : {}),
+    ...(typeof o.bizType === 'string' ? { bizType: o.bizType.slice(0, 20) } : {}),
+    ...(Array.isArray(o.tentative) ? { tentative: o.tentative.filter((x): x is string => typeof x === 'string').slice(0, 20) } : {}),
     updatedAt: num(o.updatedAt, Date.now()),
   }
 }
@@ -176,6 +190,7 @@ export function clonePlan(plan: Plan, name: string): Plan {
   p.id = uid('p')
   p.name = name
   p.updatedAt = Date.now()
-  for (const list of [p.revenues, p.staff, p.costs, p.investments, p.loans, p.injections] as { id: string }[][]) for (const x of list) x.id = uid('x')
+  // 「質問で作る」が目印にしている id（wz-…）はそのまま残す
+  for (const list of [p.revenues, p.staff, p.costs, p.investments, p.loans, p.injections] as { id: string }[][]) for (const x of list) if (!x.id.startsWith('wz-')) x.id = uid('x')
   return p
 }

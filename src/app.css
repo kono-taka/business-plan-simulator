@@ -11,31 +11,7 @@
 .planbar__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .planbar__name .gd-input { height: 34px; width: 180px; font-size: 14.5px; font-weight: 700; }
 
-/* ---- 入力中の結果（右の列） ---- */
-.live { display: flex; flex-direction: column; gap: 12px; }
-.live .gd-stats { grid-template-columns: 1fr 1fr 1fr; }
-.live .gd-stat__value { font-size: 17px !important; white-space: normal; }
-.live .gd-verdict { padding: 18px; }
-.live__chart .gd-card__body { padding: 8px 12px 14px; }
-@media (max-width: 1100px) { .live .gd-stats { grid-template-columns: 1fr; } }
-
-/* スマホ: 結論を画面の下に浮かせる */
-.float-sum { display: none; }
-@media (max-width: 960px) {
-  .live { display: none; }
-  .float-sum {
-    display: flex; flex-direction: column; gap: 2px; text-align: left;
-    position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 30;
-    padding: 10px 16px; border-radius: var(--gd-radius-md); border: 1px solid var(--gd-line);
-    background: var(--gd-surface); box-shadow: var(--gd-shadow-pop); color: var(--gd-ink);
-  }
-  .float-sum--good { border-left: 6px solid var(--gd-good); }
-  .float-sum--warn { border-left: 6px solid var(--gd-warn); }
-  .float-sum--danger { border-left: 6px solid var(--gd-danger); }
-  .float-sum__title { font-weight: 800; font-size: 15px; }
-  .float-sum__sub { font-size: 12.5px; color: var(--gd-ink-muted); }
-  .gd-app:has(.float-sum) { padding-bottom: 110px; }
-}
+/* ---- 入力中の結論（画面の下に浮かせる。PCでもスマホでも1カラム） ---- */
 
 /* ---- グラフのツールチップ ---- */
 .chart-tip { background: var(--gd-surface); border: 1px solid var(--gd-line); border-radius: var(--gd-radius-sm); box-shadow: var(--gd-shadow-pop); padding: 10px 12px; font-size: 13px; min-width: 170px; }
@@ -71,8 +47,8 @@
 .sens__row { border-top: 1px solid var(--gd-grid); padding-top: 6px; }
 
 /* ---- もしも ---- */
-.whatif { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 24px; }
-.whatif__row { display: grid; grid-template-columns: 7.5em 1fr 4.2em; align-items: center; gap: 10px; }
+.whatif { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px 24px; }
+.whatif__row { display: grid; grid-template-columns: 10em 1fr 4.2em; align-items: center; gap: 10px; }
 .whatif__label { font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .whatif__val { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--gd-ink-muted); }
 .whatif__val.is-on { color: var(--gd-accent); font-weight: 800; }
@@ -86,9 +62,31 @@
 .th-plan { display: inline-flex; align-items: center; gap: 6px; }
 
 /* ---- 最初の画面 ---- */
-.welcome__lead { padding: 12px 4px 0; }
-.welcome__lead h2 { font-size: clamp(24px, 4vw, 32px); font-weight: 800; }
-.welcome__lead p { margin-top: 10px; color: var(--gd-ink-muted); font-size: 16px; }
 
 .season-grid { gap: 10px 8px; }
 .gd-item .gd-readout { margin-top: 12px; }
+
+/* ---- 式の中に置く小さな入力欄 ---- */
+
+/* ---- 数字を直す（事業のしくみを式のまま並べる） ---- */
+.factor-row { display: grid; grid-template-columns: 7.5em minmax(8em, 1.4fr) minmax(6em, 1fr) 6em minmax(6em, 1fr) auto; gap: 8px; align-items: end; margin-top: 8px; }
+.factor-row__del { margin-bottom: 22px; }
+@media (max-width: 720px) {
+  .factor-row { grid-template-columns: 1fr 1fr; padding: 10px 0; border-bottom: 1px solid var(--gd-grid); }
+  .factor-row__del { margin-bottom: 0; justify-self: start; }
+}
+.sec-anchor, .gd-card[id] { scroll-margin-top: 72px; }
+
+/* ---- 質問で作る ---- */
+
+
+/* 入力: 1枚をスクロールして、わかるところだけ足していく */
+.in-intro { font-size: clamp(22px, 3.4vw, 28px); font-weight: 700; line-height: 1.55; margin: var(--gd-space-5) 0 var(--gd-space-6); }
+.in-intro b { color: var(--gd-accent); }
+.in-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: var(--gd-space-5); }
+.in-group { scroll-margin-top: 16px; }
+.in-group + .in-group { margin-top: var(--gd-gap-block); }
+.in .gd-item + .gd-item { margin-top: 0; }
+.in-foot { margin-top: var(--gd-gap-block); text-align: center; color: var(--gd-ink-muted); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.res-seg { margin: var(--gd-space-5) 0 var(--gd-space-6); }
+.gd-app:has(.gd-dock), .gd-app:has(.gd-float) { padding-bottom: 110px; }
