@@ -167,6 +167,21 @@ describe('KPI', () => {
     expect(r.kpis.profitMonth).toBe(6) // 7か月目に70,000 > 60,000
     expect(r.kpis.shortMonth).not.toBeNull()
     expect(r.kpis.breakEvenRevenue).toBeCloseTo(720000)
+    expect(r.kpis.fundingGap).toBeGreaterThanOrEqual(-r.kpis.minCash)
+    expect(r.kpis.fundingGap % 100000).toBe(0)
+  })
+
+  it('足りない額を最初の資金に足すと、マイナスにならない', () => {
+    const p = base()
+    p.initialCash = 100000
+    p.revenues = [newRevenue(S, 'unit', { price: 1000, quantity: 100, quantityGrowth: 0, rampMonths: 10, cogsRate: 0 })]
+    p.costs = [newCost(S, 'fixed', { amount: 60000 })]
+    const gap = simulate(p).kpis.fundingGap
+    expect(gap).toBeGreaterThan(0)
+    p.initialCash += gap
+    const r = simulate(p)
+    expect(r.kpis.shortMonth).toBeNull()
+    expect(r.kpis.fundingGap).toBe(0)
   })
 })
 

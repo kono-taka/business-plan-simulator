@@ -12,6 +12,9 @@ export const SERIES = ['var(--gd-c-1)', 'var(--gd-c-2)', 'var(--gd-c-3)', 'var(-
 const axis = { stroke: 'var(--gd-line)', tick: { fill: 'var(--gd-ink-muted)', fontSize: 12 }, tickLine: false }
 const tickMan = (v: number) => (Math.abs(v) >= 1e8 ? `${(v / 1e8).toLocaleString('ja-JP', { maximumFractionDigits: 1 })}億` : `${man(v)}万`)
 
+/** 横軸の目盛り: 最初の月から12か月ごと（「2026年12月」の形で表示。狭い画面では重ならないよう間引く） */
+const yearTicks = (yms: string[]) => yms.filter((ym, i) => ym && i % 12 === 0)
+
 type TipRow = { name: string; value: number; color: string }
 function Tip({ title, rows }: { title: string; rows: TipRow[] }) {
   return (
@@ -93,7 +96,7 @@ export function CashChart({ res }: { res: SimResult }) {
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="var(--gd-grid)" />
-          <XAxis dataKey="ym" {...axis} interval={11} tickFormatter={(v: string) => `${v.slice(2, 4)}/${Number(v.slice(5))}`} />
+          <XAxis dataKey="ym" {...axis} ticks={yearTicks(data.map((d) => d.ym))} interval="preserveStart" minTickGap={12} tickFormatter={ymLabel} />
           <YAxis tickFormatter={tickMan} width={64} {...axis} axisLine={false} />
           <ReferenceLine y={0} stroke="var(--gd-danger)" strokeDasharray="4 4" />
           <Tooltip content={({ active, payload }) => active && payload?.length ? <Tip title={ymLabel(String(payload[0].payload.ym))} rows={[{ name: '資金', value: Number(payload[0].payload.cash), color: Number(payload[0].payload.cash) < 0 ? 'var(--gd-c-neg)' : SERIES[1] }]} /> : null} />
@@ -215,7 +218,7 @@ export function CompareCashChart({ series }: { series: { name: string; color: st
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--gd-grid)" />
-          <XAxis dataKey="ym" {...axis} interval={11} tickFormatter={(v: string) => (v ? `${v.slice(2, 4)}/${Number(v.slice(5))}` : '')} />
+          <XAxis dataKey="ym" {...axis} ticks={yearTicks(data.map((d) => String(d.ym)))} interval="preserveStart" minTickGap={12} tickFormatter={(v: string) => (v ? ymLabel(v) : '')} />
           <YAxis tickFormatter={tickMan} width={64} {...axis} axisLine={false} />
           <ReferenceLine y={0} stroke="var(--gd-danger)" strokeDasharray="4 4" />
           <Tooltip content={({ active, payload }) => active && payload?.length ? <Tip title={ymLabel(String(payload[0].payload.ym))} rows={series.map((s, si) => ({ name: s.name, value: Number(payload[0].payload[`s${si}`]), color: s.color })).filter((r) => Number.isFinite(r.value))} /> : null} />

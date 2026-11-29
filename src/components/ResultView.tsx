@@ -76,7 +76,7 @@ export function ResultView({ plan, res, onApply, onSaveAs }: { plan: Plan; res: 
       <Card title="損益分岐点" desc={`${plan.years}年目の費用の構造から計算した、利益がちょうど0になる売上。`}>
         <div className="gd-stats">
           <div className="gd-stat gd-stat--accent"><span className="gd-stat__label">損益分岐点の売上（年）</span><span className="gd-stat__value">{k.breakEvenRevenue == null ? '—' : yen(k.breakEvenRevenue)}</span><span className="gd-stat__sub">月あたり {k.breakEvenRevenue == null ? '—' : yen(k.breakEvenRevenue / 12)}</span></div>
-          <div className="gd-stat"><span className="gd-stat__label">{plan.years}年目の売上</span><span className="gd-stat__value">{yen(last.revenue)}</span><span className="gd-stat__sub">{k.breakEvenRevenue ? `分岐点の${Math.round((last.revenue / k.breakEvenRevenue) * 100)}%` : ''}</span></div>
+          <div className="gd-stat"><span className="gd-stat__label">{plan.years}年目の売上</span><span className="gd-stat__value">{yen(last.revenue)}</span><span className="gd-stat__sub">{beNote(last.revenue, k.breakEvenRevenue)}</span></div>
           <div className="gd-stat"><span className="gd-stat__label">変動費率</span><span className="gd-stat__value">{pct(k.variableRatio, 0)}</span><span className="gd-stat__sub">原価＋売上に比例する経費</span></div>
           <div className="gd-stat"><span className="gd-stat__label">固定費（年）</span><span className="gd-stat__value">{yen(last.fixedCosts)}</span><span className="gd-stat__sub">人件費＋固定の経費＋償却</span></div>
         </div>
@@ -95,4 +95,13 @@ export function ResultView({ plan, res, onApply, onSaveAs }: { plan: Plan; res: 
 function adjName(a: Adjust): string {
   const parts = ADJUST_LABELS.filter((l) => a[l.key]).map((l) => `${l.label}${a[l.key] > 0 && l.unit === '%' ? '+' : ''}${a[l.key]}${l.unit}`)
   return parts.slice(0, 2).join('・') + (parts.length > 2 ? 'ほか' : '')
+}
+
+/** 売上と損益分岐点の関係をことばで（例「分岐点の約2倍」「分岐点まであと300万円」） */
+function beNote(revenue: number, be: number | null): string {
+  if (!be) return ''
+  if (revenue < be) return `分岐点まであと${yen(be - revenue)}`
+  const x = revenue / be
+  if (x < 1.05) return 'ほぼ分岐点ちょうど'
+  return `分岐点の約${x.toLocaleString('ja-JP', { maximumFractionDigits: 1 })}倍`
 }

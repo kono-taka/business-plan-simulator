@@ -108,6 +108,8 @@ export interface Kpis {
   minCashMonth: number
   /** 資金がマイナスになる最初の月（なければ null） */
   shortMonth: number | null
+  /** 資金がマイナスにならないために、最初に足りない額（10万円単位で切り上げ。足りていれば 0） */
+  fundingGap: number
   endCash: number
   /** 最終年度 */
   lastRevenue: number
@@ -366,6 +368,7 @@ function kpisOf(months: MonthRow[], years: YearRow[]): Kpis {
     minCash,
     minCashMonth,
     shortMonth: short ? short.i : null,
+    fundingGap: minCash < 0 ? Math.ceil(-minCash / 1e5) * 1e5 : 0,
     endCash: months[N - 1].cash,
     lastRevenue: last.revenue,
     lastOperatingProfit: last.operatingProfit,

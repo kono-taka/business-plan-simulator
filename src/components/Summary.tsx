@@ -17,7 +17,7 @@ export function verdict(plan: Plan, res: SimResult): { tone: 'good' | 'warn' | '
     return {
       tone: 'danger',
       title: `${k.shortMonth + 1}か月目に資金が足りなくなりそうです`,
-      desc: `${ymLabel(short.ym)}に資金がマイナスになり、いちばん少ないときで${yen(k.minCash)}。借入・出資を増やすか、費用や売上の前提を見直しましょう。`,
+      desc: `${ymLabel(short.ym)}に資金がマイナスになり、いちばん少ないときで${yen(k.minCash)}。最初にあと${yen(k.fundingGap)}を出資や借入で用意すれば、マイナスにならずに済む計算です（借入なら返済と利息の分も上乗せが必要）。費用や売上の前提を見直す手もあります。`,
     }
   }
   if (k.profitMonth == null) {
@@ -45,7 +45,7 @@ export function Verdict({ plan, res, compact }: { plan: Plan; res: SimResult; co
       {!compact && <p className="gd-verdict__desc">{v.desc}</p>}
       <div className="gd-stats">
         <Stat label="黒字になる月" value={k.profitMonth == null ? `${Y}年以内はなし` : monthName(res, k.profitMonth, compact)} sub={compact && k.profitMonth != null ? ymLabel(res.months[k.profitMonth].ym) : undefined} tone={k.profitMonth == null ? 'danger' : undefined} small />
-        <Stat label="いちばん少ない資金" value={yen(k.minCash)} tone={k.minCash < 0 ? 'danger' : undefined} sub={compact ? ymLabel(res.months[k.minCashMonth].ym) : monthName(res, k.minCashMonth)} />
+        <Stat label="いちばん少ない資金" value={yen(k.minCash)} tone={k.minCash < 0 ? 'danger' : undefined} sub={k.fundingGap > 0 ? `あと${yen(k.fundingGap)}必要` : compact ? ymLabel(res.months[k.minCashMonth].ym) : monthName(res, k.minCashMonth)} />
         <Stat label={`${Y}年目の営業利益`} value={yen(k.lastOperatingProfit)} tone={k.lastOperatingProfit < 0 ? 'danger' : 'good'} sub={`売上 ${yen(k.lastRevenue)}`} />
         {!compact && <Stat label="累積の赤字が消える月" value={k.cumBreakevenMonth == null ? `${Y}年以内はなし` : k.cumBreakevenMonth === 0 ? '赤字なし' : monthName(res, k.cumBreakevenMonth)} small sub={k.maxCumLoss < 0 ? `赤字の底 ${yen(k.maxCumLoss)}` : undefined} />}
       </div>
